@@ -47,12 +47,15 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
                 j=k;break
             if side*(adverse/p-1)<=-sl:
                 exitp=min(o,p*(1-sl)) if side==1 else max(o,p*(1+sl));j=k;break
+            # Position survived the adverse extreme; record its unrealized drawdown.
+            dd=max(dd,(peak-worst_equity)/peak)
             if side*(favorable/p-1)>=tp:
                 exitp=p*(1+side*tp);j=k;break
         gross=400*side*(exitp/p-1)
         # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
         cost+=400*.0003*stress*(rows[j][0]//28800000-t//28800000)
+        # On an exit candle use the executed exit, not a later adverse extreme.
         net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
