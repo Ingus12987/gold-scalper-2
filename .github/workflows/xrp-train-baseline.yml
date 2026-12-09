@@ -1,0 +1,25 @@
+name: XRP train baseline
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - xrp_quant/train_baseline.py
+      - .github/workflows/xrp-train-baseline.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: xrp-history
+          run-id: 48200360452
+          github-token: ${{ github.token }}
+      - run: python xrp_quant/train_baseline.py xrp_quant_history.csv | tee xrp-baseline.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xrp-baseline
+          path: xrp-baseline.json
