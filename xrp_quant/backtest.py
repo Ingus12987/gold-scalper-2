@@ -9,25 +9,25 @@ def load():
     return rows
 def features(rows):
     out=[]
-    for i in range(60,len(rows)):
+    for i in range(240,len(rows)):
         t,o,h,l,c=rows[i]
-        if t-rows[i-60][0]!=3600000: continue
+        if t-rows[i-240][0]!=14400000: continue
         a=rows[i-15:i]
         hi=max(r[2] for r in a);lo=min(r[3] for r in a)
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
-        out.append((i,c/rows[i-60][4]-1,c/rows[i-5][4]-1,c/hi-1,c/lo-1,vol))
+        out.append((i,c/rows[i-240][4]-1,c/rows[i-60][4]-1,c/hi-1,c/lo-1,vol))
     return out
 def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     for i,trend,mom,hi,lo,vol in fs:
-        if i<free or i<start or i+31>=end: continue
+        if i<free or i<start or i+241>=end: continue
         signal= (side*trend>threshold and side*mom>0) if kind=="trend" else ((hi>0 if side==1 else lo<0) and side*trend>threshold) if kind=="breakout" else (side*mom < -threshold and side*trend>0)
         if not signal or vol<=0: continue
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
         sl=max(stop,vol*2);tp=max(take,vol*2)
-        exitp=rows[i+30][4];j=i+30
-        for k in range(i+1,i+31):
+        exitp=rows[i+240][4];j=i+240
+        for k in range(i+1,i+241):
             _,o,h,l,c=rows[k]
             if rows[k][0]-rows[k-1][0]!=60000:
                 exitp=o;j=k;break
@@ -41,7 +41,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
         cost+=400*.0003*stress*(rows[j][0]//28800000-t//28800000)
         net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
-        if equity<20:break
+        if equity<20 or dd>0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=round(wins/max(1,len(trades)),4),net=round(sum(trades),4),pf=round(sum(x for x in trades if x>0)/loss,4) if loss else None,dd=round(dd,4))
 def main():
@@ -51,10 +51,11 @@ def main():
     print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
     for side in (1,-1):
         candidates=[]
-        for kind,th,sl,tp in product(("trend","breakout","reversal"),(.001,.003,.006),(.003,.006),(.004,.008)):
+        for kind,th,sl,tp in product(("trend","breakout","reversal"),(.005,.01,.02),(.008,.015),(.012,.025)):
             args=(kind,side,th,sl,tp)
-            m=run(rows,fs,60,a,*args)
-            if m["n"]>=50:candidates.append((m["net"],args,m))
+            m=run(rows,fs,240,a,*args)
+            if m["n"]>=200 and m["dd"]<=.10 and m["net"]>0 and m["win"]>=.8 and m["pf"] is not None and m["pf"]>=1.5:candidates.append((m["net"],args,m))
+            print("TRAIN_SCREEN",args,m,flush=True)
         if not candidates:print("NO_CANDIDATES",side,flush=True);continue
         for _,args,m in sorted(candidates,reverse=True)[:3]:
             print("CANDIDATE",args,"TRAIN",m,"VALID",run(rows,fs,a,b,*args),"STRESS",run(rows,fs,a,b,*args,stress=2),flush=True)
