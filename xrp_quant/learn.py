@@ -1,41 +1,97 @@
-"""Online logistic learner, paper only. Predict before updating on matured labels."""
-import math,json,time,os
+"""Online logistic learner with simulated orders only."""
+import json
+import math
+import os
+import time
+
 from market_monitor import snapshot
-STATE="xrp_learning_state.json"
-FEE=.0005
-SLIP=.0002
-NOTIONAL=400
-def sigmoid(x): return 1/(1+math.exp(-max(-35,min(35,x))))
+
+STATE = "xrp_learning_state.json"
+FEE = 0.0005
+SLIP = 0.0002
+NOTIONAL = 400
+POLL_SECONDS = 30
+LABEL_DELAY_SECONDS = 300
+
+
+def sigmoid(value):
+    return 1 / (1 + math.exp(-max(-35, min(35, value))))
+
+
+def initial_state():
+    return {
+        "w": [0] * 3, "pending": None, "last": None, "position": None,
+        "net": 0, "trades": 0, "wins": 0, "samples": 0,
+    }
+
+
+def update_signal(state, quote, price, now):
+    old = state["pending"]
+    if old and now - old["t"] >= LABEL_DELAY_SECONDS:
+        label = float(price > old["p"])
+        prediction = sigmoid(sum(w * x for w, x in zip(state["w"], old["x"])))
+        state["w"] = [
+            w + 0.03 * (label - prediction) * x
+            for w, x in zip(state["w"], old["x"])
+        ]
+        state["samples"] += 1
+        state["pending"] = None
+
+    momentum = 1000 * (price / state["last"] - 1) if state["last"] else 0
+    features = [1, max(-3, min(3, quote["bingx_basis_bps"] / 10)),
+                max(-3, min(3, momentum))]
+    probability = sigmoid(sum(w * x for w, x in zip(state["w"], features)))
+    if state["pending"] is None:
+        state["pending"] = {"p": price, "x": features, "t": now}
+    state["last"] = price
+    return probability
+
+
+def paper_tick(state, quote, now):
+    price = quote["quotes"]["BingX"].get("price")
+    if price is None or not math.isfinite(price) or price <= 0:
+        state["pending"] = state["last"] = None
+        return "bingx_unavailable", None
+
+    probability = None
+    if quote["usable"]:
+        probability = update_signal(state, quote, price, now)
+    else:
+        # A partial snapshot must not create samples or model-based signals.
+        state["pending"] = state["last"] = None
+
+    position = state["position"]
+    if position:
+        gross = NOTIONAL * position["side"] * (price / position["p"] - 1)
+        signal_exit = probability is not None and (probability - 0.5) * position["side"] < -0.1
+        if gross >= 2.5 or gross <= -2 or now - position["t"] >= 1800 or signal_exit:
+            net = gross - 2 * NOTIONAL * (FEE + SLIP)
+            state["net"] += net
+            state["trades"] += 1
+            state["wins"] += int(net > 0)
+            state["position"] = None
+    elif probability is not None and state["samples"] >= 200 and abs(probability - 0.5) >= 0.2:
+        state["position"] = {"p": price, "side": 1 if probability > 0.5 else -1, "t": now}
+    return ("full_coverage" if quote["usable"] else "bingx_only"), probability
+
+
 def main():
-    s=json.load(open(STATE)) if os.path.exists(STATE) else {"w":[0]*3,"pending":None,"last":None,"position":None,"net":0,"trades":0,"wins":0,"samples":0}
+    state = initial_state()
+    if os.path.exists(STATE):
+        with open(STATE) as file:
+            state = json.load(file)
+
     while True:
-        q=snapshot()
-        if not q["usable"]:
-            time.sleep(30);continue
-        p=q["quotes"]["BingX"]["price"]
-        now=time.time()
-        old=s["pending"]
-        if old and now-old["t"]>=300:
-            r=p/old["p"]-1
-            y=float(r>0)
-            pred=sigmoid(sum(a*b for a,b in zip(s["w"],old["x"])))
-            s["w"]=[w+.03*(y-pred)*x for w,x in zip(s["w"],old["x"])]
-            s["samples"]+=1
-            s["pending"]=None
-        x=[1,max(-3,min(3,q["bingx_basis_bps"]/10)),max(-3,min(3,1000*(p/s["last"]-1))) if s["last"] else 0]
-        prob=sigmoid(sum(a*b for a,b in zip(s["w"],x)))
-        pos=s["position"]
-        if pos:
-            gross=NOTIONAL*pos["side"]*(p/pos["p"]-1)
-            if gross>=2.5 or gross<=-2 or now-pos["t"]>=1800 or (prob-.5)*pos["side"]<-.1:
-                net=gross-2*NOTIONAL*(FEE+SLIP)
-                s["net"]+=net;s["trades"]+=1;s["wins"]+=int(net>0);s["position"]=None
-        elif s["samples"]>=200 and abs(prob-.5)>=.2:
-            s["position"]={"p":p,"side":1 if prob>.5 else -1,"t":now}
-        if s["pending"] is None:s["pending"]={"p":p,"x":x,"t":now}
-        s["last"]=p
-        with open(STATE+".tmp","w") as f:json.dump(s,f)
-        os.replace(STATE+".tmp",STATE)
-        print(json.dumps({"prob_up":prob,"samples":s["samples"],"trades":s["trades"],"net":s["net"],"wins":s["wins"]}),flush=True)
-        time.sleep(30)
-if __name__=="__main__":main()
+        status, probability = paper_tick(state, snapshot(), time.time())
+        with open(STATE + ".tmp", "w") as file:
+            json.dump(state, file)
+        os.replace(STATE + ".tmp", STATE)
+        print(json.dumps({
+            "status": status, "prob_up": probability, "samples": state["samples"],
+            "trades": state["trades"], "net": state["net"], "wins": state["wins"],
+        }), flush=True)
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
