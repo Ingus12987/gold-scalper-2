@@ -1,0 +1,61 @@
+import csv, math, statistics, datetime
+from collections import deque
+from itertools import product
+def load():
+    with open("xrp_quant_history.csv") as f:
+        rows=sorted((int(r["time"]),float(r["open"]),float(r["high"]),float(r["low"]),float(r["close"])) for r in csv.DictReader(f))
+    assert len({r[0] for r in rows})==len(rows)
+    assert all(0<r[3]<=min(r[1],r[4])<=max(r[1],r[4])<=r[2] for r in rows)
+    return rows
+def features(rows):
+    out=[]
+    for i in range(60,len(rows)):
+        t,o,h,l,c=rows[i]
+        if t-rows[i-60][0]!=3600000: continue
+        a=rows[i-15:i]
+        hi=max(r[2] for r in a);lo=min(r[3] for r in a)
+        vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
+        out.append((i,c/rows[i-60][4]-1,c/rows[i-5][4]-1,c/hi-1,c/lo-1,vol))
+    return out
+def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
+    trades=[];free=start;equity=100;peak=100;dd=0
+    for i,trend,mom,hi,lo,vol in fs:
+        if i<free or i<start or i+31>=end: continue
+        signal= (side*trend>threshold and side*mom>0) if kind=="trend" else ((hi>0 if side==1 else lo<0) and side*trend>threshold) if kind=="breakout" else (side*mom < -threshold and side*trend>0)
+        if not signal or vol<=0: continue
+        t,p,*_=rows[i+1]
+        if t-rows[i][0]!=60000:continue
+        sl=max(stop,vol*2);tp=max(take,vol*2)
+        exitp=rows[i+30][4];j=i+30
+        for k in range(i+1,i+31):
+            _,o,h,l,c=rows[k]
+            if rows[k][0]-rows[k-1][0]!=60000:
+                exitp=o;j=k;break
+            adverse=l if side==1 else h; favorable=h if side==1 else l
+            if side*(adverse/p-1)<=-sl:
+                exitp=min(o,p*(1-sl)) if side==1 else max(o,p*(1+sl));j=k;break
+            if side*(favorable/p-1)>=tp:
+                exitp=p*(1+side*tp);j=k;break
+        gross=400*side*(exitp/p-1)
+        # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
+        cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
+        cost+=400*.0003*stress*(rows[j][0]//28800000-t//28800000)
+        net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
+        if equity<20:break
+    wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
+    return dict(n=len(trades),win=round(wins/max(1,len(trades)),4),net=round(sum(trades),4),pf=round(sum(x for x in trades if x>0)/loss,4) if loss else None,dd=round(dd,4))
+def main():
+    rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
+    # Holdout prices are not used in feature construction or selection.
+    rows=rows[:b];fs=features(rows)
+    print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
+    for side in (1,-1):
+        candidates=[]
+        for kind,th,sl,tp in product(("trend","breakout","reversal"),(.001,.003,.006),(.003,.006),(.004,.008)):
+            args=(kind,side,th,sl,tp)
+            m=run(rows,fs,60,a,*args)
+            if m["n"]>=50:candidates.append((m["net"],args,m))
+        if not candidates:print("NO_CANDIDATES",side,flush=True);continue
+        for _,args,m in sorted(candidates,reverse=True)[:3]:
+            print("CANDIDATE",args,"TRAIN",m,"VALID",run(rows,fs,a,b,*args),"STRESS",run(rows,fs,a,b,*args,stress=2),flush=True)
+if __name__=="__main__":main()
