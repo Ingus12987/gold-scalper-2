@@ -1,0 +1,22 @@
+{
+  "mode": "paper_only",
+  "symbol": "NCCOGOLD2USD-USDT",
+  "margin_usdt": 20,
+  "leverage": 20,
+  "notional_usdt": 400,
+  "max_positions": 1,
+  "directions": [
+    "LONG",
+    "SHORT"
+  ],
+  "taker_fee": 0.0005,
+  "acceptance": {
+    "win_rate_min": 0.8,
+    "profit_factor_min": 1.5,
+    "max_drawdown": 0.1,
+    "min_trades": 200,
+    "forward_demo_days": 30,
+    "positive_stressed_net": true
+  },
+  "real_orders_enabled": false
+}
