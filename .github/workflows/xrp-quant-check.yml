@@ -17,6 +17,7 @@ jobs:
       - run: |
           cd xrp_quant
           python -c "from learn import sigmoid; assert sigmoid(0)==0.5; assert sigmoid(3)>sigmoid(-3); print('Learner math smoke test passed')"
+      - run: python -m unittest discover -s xrp_quant -p test_learner_safety.py -v
   market-coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 5
