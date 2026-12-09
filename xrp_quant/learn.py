@@ -10,6 +10,10 @@ STATE = "xrp_learning_state.json"
 FEE = 0.0005
 SLIP = 0.0002
 NOTIONAL = 400
+INITIAL_EQUITY = 100
+MARGIN = 20
+# Research model is not validated against the historical simulator.
+ENTRY_ENABLED = False
 POLL_SECONDS = 30
 LABEL_DELAY_SECONDS = 300
 
@@ -70,7 +74,7 @@ def paper_tick(state, quote, now):
             state["trades"] += 1
             state["wins"] += int(net > 0)
             state["position"] = None
-    elif probability is not None and state["samples"] >= 200 and abs(probability - 0.5) >= 0.2:
+    elif ENTRY_ENABLED and INITIAL_EQUITY + state["net"] >= MARGIN and probability is not None and state["samples"] >= 200 and abs(probability - 0.5) >= 0.2:
         state["position"] = {"p": price, "side": 1 if probability > 0.5 else -1, "t": now}
     return ("full_coverage" if quote["usable"] else "bingx_only"), probability
 
