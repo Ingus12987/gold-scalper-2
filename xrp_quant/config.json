@@ -1,0 +1,20 @@
+{
+  "symbol": "XRP-USDT",
+  "mode": "paper_only",
+  "margin_usdt": 20,
+  "leverage": 20,
+  "notional_usdt": 400,
+  "max_positions": 1,
+  "directions": [
+    "LONG",
+    "SHORT"
+  ],
+  "real_orders_enabled": false,
+  "acceptance": {
+    "win_rate_min": 0.8,
+    "profit_factor_min": 1.5,
+    "min_trades": 200,
+    "max_drawdown": 0.1,
+    "forward_demo_days": 30
+  }
+}
