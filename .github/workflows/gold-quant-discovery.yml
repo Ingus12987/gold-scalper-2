@@ -1,0 +1,19 @@
+name: GOLD QUANT discovery
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - gold_quant/discover.py
+      - .github/workflows/gold-quant-discovery.yml
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python gold_quant/discover.py
