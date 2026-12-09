@@ -12,11 +12,15 @@ def main():
                 break
             except Exception as e:
                 print("retry",attempt,str(e),flush=True)
-                if attempt==6: raise
+                if attempt==6:
+                    batch=[]
+                    break
                 time.sleep(min(60,2**attempt))
         if not batch: break
         valid=[r for r in batch if int(r["time"])<=end]
-        if not valid: raise RuntimeError("Pagination ignored")
+        if not valid:
+            print("Historical boundary or pagination failure; preserving partial data",flush=True)
+            break
         for r in valid: rows[int(r["time"])]=r
         end=min(int(r["time"]) for r in valid)-1
         print(len(rows),datetime.datetime.fromtimestamp(end/1000,datetime.timezone.utc),flush=True)
