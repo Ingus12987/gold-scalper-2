@@ -1,0 +1,20 @@
+name: XRP QUANT check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - xrp_quant/**
+      - .github/workflows/xrp-quant-check.yml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m compileall -q xrp_quant
+      - run: python xrp_quant/market_monitor.py
+      - run: |
+          cd xrp_quant
+          python -c "from learn import sigmoid; assert sigmoid(0)==0.5; assert sigmoid(3)>sigmoid(-3); print('Learner math smoke test passed')"
