@@ -56,7 +56,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
         net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=round(wins/max(1,len(trades)),4),net=round(sum(trades),4),pf=round(sum(x for x in trades if x>0)/loss,4) if loss else None,dd=round(dd,4))
+    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
 def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
