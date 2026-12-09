@@ -1,0 +1,20 @@
+name: XRP QUANT history
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - xrp_quant/history.py
+      - .github/workflows/xrp-quant-history.yml
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python xrp_quant/history.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xrp-history
+          path: xrp_quant_history.csv
