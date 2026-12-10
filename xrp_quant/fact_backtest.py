@@ -11,13 +11,17 @@ def signals(rows):
     obs=Observer()
     return [obs.push(*r) for r in rows]
 def simulate(rows,sigs,start,end,mode,stress=1):
+    # Explicit adverse execution allowance, separate from exchange commission.
+    fee_rate=.0008
+    slippage_rate=.0002
+    cost_rate=(fee_rate+slippage_rate)*stress
     equity=peak=100.; dd=0.; trades=[]; pos=None; skipped_risk=0
     for i in range(start,end):
         t,o,h,l,c,v=rows[i]
         if pos:
             side,p,entry=pos
             def net(price):
-                return 400*side*(price/p-1)-400*(1+price/p)*.0008*stress-400*.0003*stress*(t//28800000-entry//28800000)
+                return 400*side*(price/p-1)-400*(1+price/p)*cost_rate-400*.0003*stress*(t//28800000-entry//28800000)
             adverse=l if side==1 else h
             favorable=h if side==1 else l
             # Fixed 0.5% stop, conservative stop-first, signal exit next open.
@@ -26,7 +30,7 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             if t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
             elif side*(adverse-stop)<=0 or equity+net(adverse)<=peak*.9:
                 # Solve the equity floor including exit costs and accrued funding.
-                fee=.0008*stress
+                fee=cost_rate
                 funding=400*.0003*stress*(t//28800000-entry//28800000)
                 floor=p*(peak*.9-equity+400*side+400*fee+funding)/(400*(side-fee))
                 trigger=max(stop,floor) if side==1 else min(stop,floor)
@@ -47,7 +51,7 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             # Reject entries whose full planned stop loss plus round-trip costs
             # exceeds remaining drawdown budget. Never shrink the fixed notional.
             planned_stop=o*(1-side*.005)
-            planned_loss=400*.005+400*(1+planned_stop/o)*.0008*stress
+            planned_loss=400*.005+400*(1+planned_stop/o)*cost_rate
             if equity-planned_loss < peak*.9+1e-9:
                 skipped_risk+=1
                 continue
@@ -55,19 +59,19 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             # Entry candle is exposed to stop and drawdown too.
             adverse=l if side==1 else h
             stop=o*(1-side*.005)
-            if side*(adverse-stop)<=0 or equity+400*side*(adverse/o-1)-400*(1+adverse/o)*.0008*stress<=peak*.9:
-                fee=.0008*stress
+            if side*(adverse-stop)<=0 or equity+400*side*(adverse/o-1)-400*(1+adverse/o)*cost_rate<=peak*.9:
+                fee=cost_rate
                 floor=o*(peak*.9-equity+400*side+400*fee)/(400*(side-fee))
                 price=max(stop,floor) if side==1 else min(stop,floor)
                 price=min(o,price) if side==1 else max(o,price)
-                pnl=400*side*(price/o-1)-400*(1+price/o)*.0008*stress
+                pnl=400*side*(price/o-1)-400*(1+price/o)*cost_rate
                 equity+=pnl;trades.append(pnl);pos=None
                 dd=max(dd,(peak-equity)/peak)
                 if dd>=.1-1e-12:break
             else:
-                dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*.0008*stress)/peak)
+                dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*cost_rate)/peak)
                 favorable=h if side==1 else l
-                peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*.0008*stress)
+                peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*cost_rate)
     loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd,skipped_risk=skipped_risk)
 def passes(m):
