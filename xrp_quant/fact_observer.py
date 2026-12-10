@@ -31,6 +31,9 @@ class Observer:
             b=self.bars[p]
             avg=sum(x[4] for x in b)/len(b)
             return 1 if b[-1][4]>avg else -1 if b[-1][4]<avg else 0
+        # Evaluate confirmation only at a newly closed five-minute candle.
+        if (t+60000)%300000:
+            return 0
         b=list(self.bars[5]); last=b[-1]; prior=b[:-1]
         volume=last[5]>sum(x[5] for x in prior)/20
         direction=1 if last[4]>max(x[2] for x in prior) else -1 if last[4]<min(x[3] for x in prior) else 0
