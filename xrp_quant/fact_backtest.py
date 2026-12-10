@@ -24,13 +24,13 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             stop=p*(1-side*.005)
             exitp=None
             if t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
-            elif side*(adverse-stop)<=0: exitp=min(o,stop) if side==1 else max(o,stop)
-            elif equity+net(adverse)<=peak*.9:
+            elif side*(adverse-stop)<=0 or equity+net(adverse)<=peak*.9:
                 # Solve the equity floor including exit costs and accrued funding.
                 fee=.0008*stress
                 funding=400*.0003*stress*(t//28800000-entry//28800000)
                 floor=p*(peak*.9-equity+400*side+400*fee+funding)/(400*(side-fee))
-                exitp=min(o,floor) if side==1 else max(o,floor)
+                trigger=max(stop,floor) if side==1 else min(stop,floor)
+                exitp=min(o,trigger) if side==1 else max(o,trigger)
             elif i==end-1: exitp=c
             if exitp is not None:
                 pnl=net(exitp); equity+=pnl; trades.append(pnl);pos=None
@@ -38,7 +38,8 @@ def simulate(rows,sigs,start,end,mode,stress=1):
                 if dd>=.1 or equity<20:break
                 continue
             dd=max(dd,(peak-equity-net(adverse))/peak)
-            peak=max(peak,equity+net(favorable))
+            # Close-only peak avoids assuming favorable extreme preceded the low.
+            peak=max(peak,equity+net(c))
             continue
         if i==start or i==end-1 or equity<20 or dd>=.1:continue
         side=sigs[i-1]
@@ -59,7 +60,7 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             else:
                 dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*.0008*stress)/peak)
                 favorable=h if side==1 else l
-                peak=max(peak,equity+400*side*(favorable/o-1)-400*(1+favorable/o)*.0008*stress)
+                peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*.0008*stress)
     loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
 def main():
