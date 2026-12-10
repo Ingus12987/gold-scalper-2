@@ -51,6 +51,10 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
             dd=max(dd,(peak-worst_equity)/peak)
             if side*(favorable/p-1)>=tp:
                 exitp=p*(1+side*tp);j=k;break
+            # Update peak only after the adverse check: no assumed high/low ordering.
+            favorable_cost=400*(1+favorable/p)*.0008*stress
+            favorable_cost+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
+            peak=max(peak,equity+400*side*(favorable/p-1)-favorable_cost)
         gross=400*side*(exitp/p-1)
         # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
