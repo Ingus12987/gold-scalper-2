@@ -63,6 +63,10 @@ def simulate(rows,sigs,start,end,mode,stress=1):
                 peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*.0008*stress)
     loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
+def passes(m):
+    return (m["n"]>=200 and m["win"]>=.8 and m["pf"] is not None
+            and m["pf"]>=1.5 and m["dd"]<=.1 and m["net"]>0)
+
 def main():
     selftest()
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
@@ -71,7 +75,12 @@ def main():
     for mode in (1,-1,0):
         m=simulate(rows,s,0,a,mode)
         print("FACT_TRAIN",mode,m,flush=True)
-        if m["n"]>=200 and m["win"]>=.8 and m["pf"] is not None and m["pf"]>=1.5 and m["dd"]<=.1 and m["net"]>0:
-            print("FACT_VALID",mode,simulate(rows,s,a,b,mode),simulate(rows,s,a,b,mode,2),flush=True)
+        stress=simulate(rows,s,0,a,mode,2)
+        print("FACT_TRAIN_STRESS",mode,stress,flush=True)
+        if passes(m) and stress["net"]>0 and stress["dd"]<=.1:
+            valid=simulate(rows,s,a,b,mode)
+            valid_stress=simulate(rows,s,a,b,mode,2)
+            print("FACT_VALID",mode,valid,valid_stress,flush=True)
+            print("VALID_GATE",mode,passes(valid) and valid_stress["net"]>0 and valid_stress["dd"]<=.1,flush=True)
         else: print("REJECTED_TRAIN",mode,flush=True)
 if __name__=="__main__":main()
