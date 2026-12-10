@@ -11,7 +11,7 @@ def signals(rows):
     obs=Observer()
     return [obs.push(*r) for r in rows]
 def simulate(rows,sigs,start,end,mode,stress=1):
-    equity=peak=100.; dd=0.; trades=[]; pos=None
+    equity=peak=100.; dd=0.; trades=[]; pos=None; skipped_risk=0
     for i in range(start,end):
         t,o,h,l,c,v=rows[i]
         if pos:
@@ -35,15 +35,22 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             if exitp is not None:
                 pnl=net(exitp); equity+=pnl; trades.append(pnl);pos=None
                 peak=max(peak,equity);dd=max(dd,(peak-equity)/peak)
-                if dd>=.1 or equity<20:break
+                if dd>=.1-1e-12 or equity<20:break
                 continue
             dd=max(dd,(peak-equity-net(adverse))/peak)
             # Close-only peak avoids assuming favorable extreme preceded the low.
             peak=max(peak,equity+net(c))
             continue
-        if i==start or i==end-1 or equity<20 or dd>=.1:continue
+        if i==start or i==end-1 or equity<20 or dd>=.1-1e-12:continue
         side=sigs[i-1]
         if side and (mode==0 or side==mode) and t-rows[i-1][0]==60000:
+            # Reject entries whose full planned stop loss plus round-trip costs
+            # exceeds remaining drawdown budget. Never shrink the fixed notional.
+            planned_stop=o*(1-side*.005)
+            planned_loss=400*.005+400*(1+planned_stop/o)*.0008*stress
+            if equity-planned_loss < peak*.9+1e-9:
+                skipped_risk+=1
+                continue
             pos=(side,o,t)
             # Entry candle is exposed to stop and drawdown too.
             adverse=l if side==1 else h
@@ -56,16 +63,16 @@ def simulate(rows,sigs,start,end,mode,stress=1):
                 pnl=400*side*(price/o-1)-400*(1+price/o)*.0008*stress
                 equity+=pnl;trades.append(pnl);pos=None
                 dd=max(dd,(peak-equity)/peak)
-                if dd>=.1:break
+                if dd>=.1-1e-12:break
             else:
                 dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*.0008*stress)/peak)
                 favorable=h if side==1 else l
                 peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*.0008*stress)
     loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
+    return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd,skipped_risk=skipped_risk)
 def passes(m):
     return (m["n"]>=200 and m["win"]>=.8 and m["pf"] is not None
-            and m["pf"]>=1.5 and m["dd"]<=.1 and m["net"]>0)
+            and m["pf"]>=1.5 and m["dd"]<=.1+1e-12 and m["net"]>0)
 
 def main():
     selftest()
@@ -77,7 +84,7 @@ def main():
         print("FACT_TRAIN",mode,m,flush=True)
         stress=simulate(rows,s,0,a,mode,2)
         print("FACT_TRAIN_STRESS",mode,stress,flush=True)
-        if passes(m) and stress["net"]>0 and stress["dd"]<=.1:
+        if passes(m) and stress["net"]>0 and stress["dd"]<=.1+1e-12:
             valid=simulate(rows,s,a,b,mode)
             valid_stress=simulate(rows,s,a,b,mode,2)
             print("FACT_VALID",mode,valid,valid_stress,flush=True)
