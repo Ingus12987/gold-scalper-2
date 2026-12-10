@@ -25,7 +25,12 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             exitp=None
             if t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
             elif side*(adverse-stop)<=0: exitp=min(o,stop) if side==1 else max(o,stop)
-            elif equity+net(adverse)<=peak*.9: exitp=adverse
+            elif equity+net(adverse)<=peak*.9:
+                # Solve the equity floor including exit costs and accrued funding.
+                fee=.0008*stress
+                funding=400*.0003*stress*(t//28800000-entry//28800000)
+                floor=p*(peak*.9-equity+400*side+400*fee+funding)/(400*(side-fee))
+                exitp=min(o,floor) if side==1 else max(o,floor)
             elif i==end-1: exitp=c
             if exitp is not None:
                 pnl=net(exitp); equity+=pnl; trades.append(pnl);pos=None
@@ -42,8 +47,11 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             # Entry candle is exposed to stop and drawdown too.
             adverse=l if side==1 else h
             stop=o*(1-side*.005)
-            if side*(adverse-stop)<=0 or equity+400*side*(adverse/o-1)-.64*stress<=peak*.9:
-                price=stop if side*(adverse-stop)<=0 else adverse
+            if side*(adverse-stop)<=0 or equity+400*side*(adverse/o-1)-400*(1+adverse/o)*.0008*stress<=peak*.9:
+                fee=.0008*stress
+                floor=o*(peak*.9-equity+400*side+400*fee)/(400*(side-fee))
+                price=max(stop,floor) if side==1 else min(stop,floor)
+                price=min(o,price) if side==1 else max(o,price)
                 pnl=400*side*(price/o-1)-400*(1+price/o)*.0008*stress
                 equity+=pnl;trades.append(pnl);pos=None
                 dd=max(dd,(peak-equity)/peak)
