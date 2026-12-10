@@ -1,0 +1,68 @@
+"""Offline paper research. No exchange orders."""
+import csv, math
+from fact_observer import Observer, selftest
+def load():
+    with open("xrp_quant_history.csv") as f:
+        rows=sorted((int(r["time"]),*(float(r[k]) for k in ("open","high","low","close","volume"))) for r in csv.DictReader(f))
+    assert len({r[0] for r in rows})==len(rows)
+    assert all(all(math.isfinite(x) for x in r) for r in rows)
+    return rows
+def signals(rows):
+    obs=Observer()
+    return [obs.push(*r) for r in rows]
+def simulate(rows,sigs,start,end,mode,stress=1):
+    equity=peak=100.; dd=0.; trades=[]; pos=None
+    for i in range(start,end):
+        t,o,h,l,c,v=rows[i]
+        if pos:
+            side,p,entry=pos
+            def net(price):
+                return 400*side*(price/p-1)-400*(1+price/p)*.0008*stress-400*.0003*stress*(t//28800000-entry//28800000)
+            adverse=l if side==1 else h
+            favorable=h if side==1 else l
+            # Fixed 0.5% stop, conservative stop-first, signal exit next open.
+            stop=p*(1-side*.005)
+            exitp=None
+            if t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
+            elif side*(adverse-stop)<=0: exitp=min(o,stop) if side==1 else max(o,stop)
+            elif equity+net(adverse)<=peak*.9: exitp=adverse
+            elif i==end-1: exitp=c
+            if exitp is not None:
+                pnl=net(exitp); equity+=pnl; trades.append(pnl);pos=None
+                peak=max(peak,equity);dd=max(dd,(peak-equity)/peak)
+                if dd>=.1 or equity<20:break
+                continue
+            dd=max(dd,(peak-equity-net(adverse))/peak)
+            peak=max(peak,equity+net(favorable))
+            continue
+        if i==start or i==end-1 or equity<20 or dd>=.1:continue
+        side=sigs[i-1]
+        if side and (mode==0 or side==mode) and t-rows[i-1][0]==60000:
+            pos=(side,o,t)
+            # Entry candle is exposed to stop and drawdown too.
+            adverse=l if side==1 else h
+            stop=o*(1-side*.005)
+            if side*(adverse-stop)<=0 or equity+400*side*(adverse/o-1)-.64*stress<=peak*.9:
+                price=stop if side*(adverse-stop)<=0 else adverse
+                pnl=400*side*(price/o-1)-400*(1+price/o)*.0008*stress
+                equity+=pnl;trades.append(pnl);pos=None
+                dd=max(dd,(peak-equity)/peak)
+                if dd>=.1:break
+            else:
+                dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*.0008*stress)/peak)
+                favorable=h if side==1 else l
+                peak=max(peak,equity+400*side*(favorable/o-1)-400*(1+favorable/o)*.0008*stress)
+    loss=-sum(x for x in trades if x<0)
+    return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
+def main():
+    selftest()
+    rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
+    rows=rows[:b];s=signals(rows)
+    print("ROWS",n,"SIGNALS_TRAIN",sum(x!=0 for x in s[:a]),"FUNDING_ASSUMED_NOT_ACTUAL",flush=True)
+    for mode in (1,-1,0):
+        m=simulate(rows,s,0,a,mode)
+        print("FACT_TRAIN",mode,m,flush=True)
+        if m["n"]>=200 and m["win"]>=.8 and m["pf"] is not None and m["pf"]>=1.5 and m["dd"]<=.1 and m["net"]>0:
+            print("FACT_VALID",mode,simulate(rows,s,a,b,mode),simulate(rows,s,a,b,mode,2),flush=True)
+        else: print("REJECTED_TRAIN",mode,flush=True)
+if __name__=="__main__":main()
