@@ -11,6 +11,11 @@ permissions:
   actions: read
 jobs:
   research:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -22,9 +27,9 @@ jobs:
           github-token: ${{ github.token }}
       - run: sha256sum xrp_quant_history.csv
       - run: python xrp_quant/fact_observer.py
-      - run: python xrp_quant/fact_backtest.py | tee xrp_fact_results.txt
+      - run: set -o pipefail; python xrp_quant/fact_backtest.py ${{ matrix.shard }} | tee xrp_fact_results.txt
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
-          name: xrp-fact-results
+          name: xrp-fact-results-${{ matrix.shard }}
           path: xrp_fact_results.txt
