@@ -1,4 +1,5 @@
-import csv, math, statistics, datetime
+import csv, math, statistics, datetime, os
+from concurrent.futures import ProcessPoolExecutor
 from collections import deque
 from itertools import product
 def load():
@@ -9,9 +10,11 @@ def load():
     return rows
 def features(rows):
     out=[]
-    for i in range(240,len(rows)):
+    streak=0
+    for i in range(1,len(rows)):
+        streak=streak+1 if rows[i][0]-rows[i-1][0]==60000 else 0
+        if streak<240: continue
         t,o,h,l,c=rows[i]
-        if any(rows[k][0]-rows[k-1][0]!=60000 for k in range(i-239,i+1)): continue
         a=rows[i-15:i]
         hi=max(r[2] for r in a);lo=min(r[3] for r in a)
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
@@ -64,19 +67,31 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
+def init_worker(rows,fs,end):
+    global TRAIN_ROWS, TRAIN_FS, TRAIN_END
+    TRAIN_ROWS,TRAIN_FS,TRAIN_END=rows,fs,end
+def screen(args):
+    m=run(TRAIN_ROWS,TRAIN_FS,240,TRAIN_END,*args)
+    stress=run(TRAIN_ROWS,TRAIN_FS,240,TRAIN_END,*args,stress=2)
+    return args,m,stress
 def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
     rows=rows[:b];fs=features(rows[:a])
     print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
-    for side in (1,-1):
-        candidates=[]
-        for kind,th,sl,tp in product(("trend","breakout","reversal"),(.005,.01,.02),(.008,.015),(.012,.025)):
-            args=(kind,side,th,sl,tp)
-            m=run(rows,fs,240,a,*args)
-            if m["n"]>=200 and m["dd"]<=.10 and m["net"]>0 and m["win"]>=.8 and m["pf"] is not None and m["pf"]>=1.5:candidates.append((m["net"],args,m))
-            print("TRAIN_SCREEN",args,m,flush=True)
-        if not candidates:print("NO_CANDIDATES",side,flush=True);continue
-        for _,args,m in sorted(candidates,reverse=True)[:1]:
-            print("CANDIDATE",args,"TRAIN",m,"VALID",run(rows,features(rows),a,b,*args),"STRESS",run(rows,features(rows),a,b,*args,stress=2),flush=True)
+    # TRAIN-only research: validation requires a separately frozen protocol.
+    workers=max(1,min(4,os.cpu_count() or 1))
+    with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
+        for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
+            args_list=list(product(("trend","breakout","reversal"),(1,-1),thresholds,(.008,.015),(.012,.025)))
+            for args,m,stress in pool.map(screen,args_list,chunksize=2):
+                reasons=[]
+                if m["n"]<200: reasons.append("sample")
+                if m["dd"]>.10: reasons.append("drawdown")
+                if m["net"]<=0: reasons.append("net")
+                if m["win"]<.8: reasons.append("win")
+                if m["pf"] is None or m["pf"]<1.5: reasons.append("pf")
+                if stress["net"]<=0: reasons.append("stress")
+                print("TRAIN_SCREEN",cycle,args,m,"STRESS",stress,"REJECT",reasons,flush=True)
+    print("VALIDATION_NOT_RUN: freeze candidate and dataset before independent evaluation",flush=True)
 if __name__=="__main__":main()
