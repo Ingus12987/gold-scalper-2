@@ -6,6 +6,7 @@ def load():
         rows=sorted((int(r["time"]),*(float(r[k]) for k in ("open","high","low","close","volume"))) for r in csv.DictReader(f))
     assert len({r[0] for r in rows})==len(rows)
     assert all(all(math.isfinite(x) for x in r) for r in rows)
+    assert all(t % 60000 == 0 and 0 < l <= min(o,c) <= max(o,c) <= h and v >= 0 for t,o,h,l,c,v in rows), "Invalid UTC OHLCV input"
     return rows
 def signals(rows):
     obs=Observer()
@@ -88,7 +89,8 @@ def passes(m):
 def main():
     selftest()
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
-    rows=rows[:b];s=signals(rows)
+    # Do not compute validation signals until a TRAIN candidate passes.
+    rows=rows[:b];s=signals(rows[:a])
     print("ROWS",n,"SIGNALS_TRAIN",sum(x!=0 for x in s[:a]),"FUNDING_ASSUMED_NOT_ACTUAL",flush=True)
     for mode in (1,-1,0):
         m=simulate(rows,s,0,a,mode)
@@ -96,6 +98,7 @@ def main():
         stress=simulate(rows,s,0,a,mode,2)
         print("FACT_TRAIN_STRESS",mode,stress,flush=True)
         if passes(m) and stress["net"]>0 and stress["dd"]<=.1+1e-12:
+            if len(s)==a: s=signals(rows)
             valid=simulate(rows,s,a,b,mode)
             valid_stress=simulate(rows,s,a,b,mode,2)
             print("FACT_VALID",mode,valid,valid_stress,flush=True)
