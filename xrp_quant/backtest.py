@@ -11,7 +11,7 @@ def features(rows):
     out=[]
     for i in range(240,len(rows)):
         t,o,h,l,c=rows[i]
-        if t-rows[i-240][0]!=14400000: continue
+        if any(rows[k][0]-rows[k-1][0]!=60000 for k in range(i-239,i+1)): continue
         a=rows[i-15:i]
         hi=max(r[2] for r in a);lo=min(r[3] for r in a)
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
@@ -67,7 +67,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
 def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
-    rows=rows[:b];fs=features(rows)
+    rows=rows[:b];fs=features(rows[:a])
     print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
     for side in (1,-1):
         candidates=[]
@@ -77,6 +77,6 @@ def main():
             if m["n"]>=200 and m["dd"]<=.10 and m["net"]>0 and m["win"]>=.8 and m["pf"] is not None and m["pf"]>=1.5:candidates.append((m["net"],args,m))
             print("TRAIN_SCREEN",args,m,flush=True)
         if not candidates:print("NO_CANDIDATES",side,flush=True);continue
-        for _,args,m in sorted(candidates,reverse=True)[:3]:
-            print("CANDIDATE",args,"TRAIN",m,"VALID",run(rows,fs,a,b,*args),"STRESS",run(rows,fs,a,b,*args,stress=2),flush=True)
+        for _,args,m in sorted(candidates,reverse=True)[:1]:
+            print("CANDIDATE",args,"TRAIN",m,"VALID",run(rows,features(rows),a,b,*args),"STRESS",run(rows,features(rows),a,b,*args,stress=2),flush=True)
 if __name__=="__main__":main()
