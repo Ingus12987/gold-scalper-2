@@ -27,7 +27,7 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             # Fixed 0.5% stop, conservative stop-first, signal exit next open.
             stop=p*(1-side*.005)
             exitp=None
-            if t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
+            if dd>=.1-1e-12 or t-rows[i-1][0]!=60000 or sigs[i-1]==-side: exitp=o
             elif side*(adverse-stop)<=0 or equity+net(adverse)<=peak*.9:
                 # Solve the equity floor including exit costs and accrued funding.
                 fee=cost_rate
@@ -44,6 +44,10 @@ def simulate(rows,sigs,start,end,mode,stress=1):
             dd=max(dd,(peak-equity-net(adverse))/peak)
             # Close-only peak avoids assuming favorable extreme preceded the low.
             peak=max(peak,equity+net(c))
+            # Conservative OHLC bound: favorable extreme may precede adverse.
+            # Do not use this bound to invent an executable exit price.
+            intrabar_peak=max(peak,equity+net(favorable))
+            dd=max(dd,(intrabar_peak-equity-net(adverse))/intrabar_peak)
             continue
         if i==start or i==end-1 or equity<20 or dd>=.1-1e-12:continue
         side=sigs[i-1]
@@ -72,6 +76,9 @@ def simulate(rows,sigs,start,end,mode,stress=1):
                 dd=max(dd,(peak-equity-400*side*(adverse/o-1)+400*(1+adverse/o)*cost_rate)/peak)
                 favorable=h if side==1 else l
                 peak=max(peak,equity+400*side*(c/o-1)-400*(1+c/o)*cost_rate)
+                intrabar_peak=max(peak,equity+400*side*(favorable/o-1)-400*(1+favorable/o)*cost_rate)
+                adverse_equity=equity+400*side*(adverse/o-1)-400*(1+adverse/o)*cost_rate
+                dd=max(dd,(intrabar_peak-adverse_equity)/intrabar_peak)
     loss=-sum(x for x in trades if x<0)
     return dict(n=len(trades),win=sum(x>0 for x in trades)/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd,skipped_risk=skipped_risk)
 def passes(m):
