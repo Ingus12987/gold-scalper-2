@@ -20,11 +20,41 @@ def features(rows):
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
         out.append((i,c/rows[i-240][4]-1,c/rows[i-60][4]-1,c/hi-1,c/lo-1,vol))
     return out
+def signal_for(kind,s,t,tr,m,h,l,v):
+    br=h if s==1 else -l
+    opp=-l if s==1 else h
+    a=s*tr; b=s*m
+    rules={
+        "trend": a>t and b>0,
+        "breakout": br>0 and a>t,
+        "reversal": b < -t and a>0,
+        "momentum": b>t,
+        "dual_momentum": a>t and b>t,
+        "acceleration": b>t and b>a/4,
+        "deceleration": a>t and 0<b<a/4,
+        "countertrend": a < -t and b>t,
+        "range_break": br>t/4,
+        "quiet_break": br>0 and v<t/4,
+        "volatile_break": br>0 and v>t/2,
+        "trend_quiet": a>t and b>0 and v<t/4,
+        "trend_volatile": a>t and b>0 and v>t/2,
+        "pullback": a>t and -t<b<0,
+        "deep_pullback": a>2*t and b < -t,
+        "range_reclaim": a>0 and b>0 and 0<opp<t/4,
+        "range_fade": a<0 and b<0 and 0<opp<t/4,
+        "break_momentum": br>0 and b>t,
+        "break_countertrend": br>0 and a < -t,
+        "trend_extension": a>2*t and b>t/2 and br>0,
+    }
+    return rules[kind]
+
+KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","deceleration","countertrend","range_break","quiet_break","volatile_break","trend_quiet","trend_volatile","pullback","deep_pullback","range_reclaim","range_fade","break_momentum","break_countertrend","trend_extension")
+
 def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     for i,trend,mom,hi,lo,vol in fs:
         if i<free or i<start or i+241>=end: continue
-        signal= (side*trend>threshold and side*mom>0) if kind=="trend" else ((hi>0 if side==1 else lo<0) and side*trend>threshold) if kind=="breakout" else (side*mom < -threshold and side*trend>0)
+        signal= signal_for(kind,side,threshold,trend,mom,hi,lo,vol)
         if not signal or vol<=0: continue
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
@@ -83,7 +113,7 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(("trend","breakout","reversal"),(1,-1),thresholds,(.008,.015),(.012,.025)))
+            args_list=list(product(KINDS,(1,-1),thresholds,(.008,),(.012,)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
