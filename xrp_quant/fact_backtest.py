@@ -1,5 +1,6 @@
 """Offline paper research. No exchange orders."""
-import csv, math
+import csv, math, sys
+from itertools import product
 from fact_observer import Observer, selftest
 def load():
     with open("xrp_quant_history.csv") as f:
@@ -8,8 +9,8 @@ def load():
     assert all(all(math.isfinite(x) for x in r) for r in rows)
     assert all(t % 60000 == 0 and 0 < l <= min(o,c) <= max(o,c) <= h and v >= 0 for t,o,h,l,c,v in rows), "Invalid UTC OHLCV input"
     return rows
-def signals(rows):
-    obs=Observer()
+def signals(rows, **kwargs):
+    obs=Observer(**kwargs)
     return [obs.push(*r) for r in rows]
 def simulate(rows,sigs,start,end,mode,stress=1):
     # Explicit adverse execution allowance, separate from exchange commission.
@@ -104,4 +105,20 @@ def main():
             print("FACT_VALID",mode,valid,valid_stress,flush=True)
             print("VALID_GATE",mode,passes(valid) and valid_stress["net"]>0 and valid_stress["dd"]<=.1,flush=True)
         else: print("REJECTED_TRAIN",mode,flush=True)
-if __name__=="__main__":main()
+def grid(shard):
+    selftest()
+    rows=load()
+    rows=rows[:int(len(rows)*.6)]
+    variants=list(product((4,5,6,7),(10,20),(.8,1.0,1.3)))
+    for idx,(votes,lookback,volume_ratio) in enumerate(variants):
+        if idx%6!=shard: continue
+        s=signals(rows,votes=votes,lookback=lookback,volume_ratio=volume_ratio)
+        for mode in (1,-1,0):
+            m=simulate(rows,s,0,len(rows),mode)
+            stress=simulate(rows,s,0,len(rows),mode,2)
+            accepted=passes(m) and stress["net"]>0 and stress["dd"]<=.1+1e-12
+            print("GRID_TRAIN",idx,votes,lookback,volume_ratio,mode,"signals",sum(bool(x) for x in s),m,"STRESS",stress,"PASS",accepted,flush=True)
+if __name__=="__main__":
+    if len(sys.argv)>1: grid(int(sys.argv[1]))
+    else: main()
+
