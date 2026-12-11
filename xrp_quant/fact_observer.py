@@ -4,7 +4,8 @@ from math import isfinite
 import csv
 PERIODS=(1,5,15,30,60,240,1440)
 class Observer:
-    def __init__(self):
+    def __init__(self, votes=7, lookback=20, volume_ratio=1.0):
+        self.votes=votes; self.lookback=lookback; self.volume_ratio=volume_ratio
         self.bars={p:deque(maxlen=21) for p in PERIODS}
         self.pending={}
         self.last=None
@@ -14,7 +15,7 @@ class Observer:
         if not all(isfinite(x) for x in (o,h,l,c,v)) or t%60000 or not 0<l<=min(o,c)<=max(o,c)<=h or v<0:
             raise ValueError("invalid candle")
         if self.last is not None and t!=self.last+60000:
-            self.__init__()
+            self.__init__(self.votes,self.lookback,self.volume_ratio)
         self.last=t
         for p in PERIODS:
             width=p*60000
@@ -36,16 +37,16 @@ class Observer:
         # Evaluate confirmation only at a newly closed five-minute candle.
         if (t+60000)%300000:
             return 0
-        b=list(self.bars[5]); last=b[-1]; prior=b[:-1]
-        volume=last[5]>sum(x[5] for x in prior)/20
+        b=list(self.bars[5]); last=b[-1]; prior=b[-1-self.lookback:-1]
+        volume=last[5]>self.volume_ratio*sum(x[5] for x in prior)/len(prior)
         direction=1 if last[4]>max(x[2] for x in prior) else -1 if last[4]<min(x[3] for x in prior) else 0
-        raw=direction if volume and direction and all(trend(p)==direction for p in PERIODS) else 0
+        raw=direction if volume and direction and sum(trend(p)==direction for p in PERIODS)>=self.votes else 0
         # Confirm a breakout on the next closed 5m bar by holding its
         # original level, rather than demanding another fresh 20-bar extreme.
         confirmed=0
         if self.previous and self.breakout_level is not None:
             side=self.previous
-            if side*(last[4]-self.breakout_level)>0 and all(trend(p)==side for p in PERIODS):
+            if side*(last[4]-self.breakout_level)>0 and sum(trend(p)==side for p in PERIODS)>=self.votes:
                 confirmed=side
         self.previous=raw if not confirmed else 0
         self.breakout_level=(max(x[2] for x in prior) if raw==1 else min(x[3] for x in prior)) if self.previous else None
