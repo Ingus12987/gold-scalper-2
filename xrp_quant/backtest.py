@@ -64,7 +64,7 @@ def signal_for(kind,s,t,tr,m,h,l,v):
 
 KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","deceleration","countertrend","range_break","quiet_break","volatile_break","trend_quiet","trend_volatile","pullback","deep_pullback","range_reclaim","range_fade","break_momentum","break_countertrend","trend_extension")
 
-def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,stress=1):
+def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,retest,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     for i,trend,mom,hi,lo,vol,relative_volume,mtf in fs:
         if i<free or i<start or i+241>=end: continue
@@ -73,6 +73,12 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         if len(candidates) != 1 or vol<=0 or relative_volume<volume_min: continue
         direction = candidates[0]
         if confirmation and sum(direction*v>0 for v in mtf[1:])<confirmation: continue
+        if retest:
+            # Require a fresh directional close through the preceding candle extreme.
+            # All inputs are known at signal close; execution remains next open.
+            prev=rows[i-1]
+            if direction==1 and not (rows[i][4]>prev[2] and rows[i][3]<=prev[4]): continue
+            if direction==-1 and not (rows[i][4]<prev[3] and rows[i][2]>=prev[4]): continue
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
@@ -133,7 +139,7 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25),(0,4)))
+            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25),(0,4),(False,True)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
