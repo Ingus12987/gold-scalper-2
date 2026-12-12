@@ -78,8 +78,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
                 rate=.0008*stress
                 funding=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
                 floor_ratio=(peak*.90-equity+400*direction+400*rate+funding)/(400*(direction-rate))
-                floor_return=floor_ratio-1
-                floor_price=p*(1+direction*floor_return)
+                floor_price=p*floor_ratio
                 stop_price=p*(1-direction*sl)
                 trigger=max(floor_price,stop_price) if direction==1 else min(floor_price,stop_price)
                 exitp=min(o,trigger) if direction==1 else max(o,trigger)
@@ -123,7 +122,7 @@ def main():
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
-                if m["dd"]>.10: reasons.append("drawdown")
+                if m["dd"]>.10+1e-12: reasons.append("drawdown")
                 if m["net"]<=0: reasons.append("net")
                 if m["win"]<.8: reasons.append("win")
                 if m["pf"] is None or m["pf"]<1.5: reasons.append("pf")
