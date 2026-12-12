@@ -54,8 +54,9 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     for i,trend,mom,hi,lo,vol in fs:
         if i<free or i<start or i+241>=end: continue
-        signal= signal_for(kind,side,threshold,trend,mom,hi,lo,vol)
-        if not signal or vol<=0: continue
+        candidates = [s for s in (1,-1) if signal_for(kind,s,threshold,trend,mom,hi,lo,vol)] if side == 0 else [side] if signal_for(kind,side,threshold,trend,mom,hi,lo,vol) else []
+        if len(candidates) != 1 or vol<=0: continue
+        direction = candidates[0]
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
@@ -65,30 +66,30 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
             _,o,h,l,c=rows[k]
             if rows[k][0]-rows[k-1][0]!=60000:
                 exitp=o;j=k;break
-            adverse=l if side==1 else h; favorable=h if side==1 else l
+            adverse=l if direction==1 else h; favorable=h if direction==1 else l
             # Conservative intrabar equity floor, including estimated exit costs.
             # Do not assume favorable intrabar ordering or exact liquidation price.
             reserve=400*(1+adverse/p)*.0008*stress
             reserve+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
-            worst_equity=equity+400*side*(adverse/p-1)-reserve
+            worst_equity=equity+400*direction*(adverse/p-1)-reserve
             if worst_equity<=peak*.90:
                 floor_return=(peak*.90-equity+reserve)/400
-                floor_price=p*(1+side*floor_return)
-                stop_price=p*(1-side*sl)
-                trigger=max(floor_price,stop_price) if side==1 else min(floor_price,stop_price)
-                exitp=min(o,trigger) if side==1 else max(o,trigger)
+                floor_price=p*(1+direction*floor_return)
+                stop_price=p*(1-direction*sl)
+                trigger=max(floor_price,stop_price) if direction==1 else min(floor_price,stop_price)
+                exitp=min(o,trigger) if direction==1 else max(o,trigger)
                 j=k;break
-            if side*(adverse/p-1)<=-sl:
-                exitp=min(o,p*(1-sl)) if side==1 else max(o,p*(1+sl));j=k;break
+            if direction*(adverse/p-1)<=-sl:
+                exitp=min(o,p*(1-sl)) if direction==1 else max(o,p*(1+sl));j=k;break
             # Position survived the adverse extreme; record its unrealized drawdown.
             dd=max(dd,(peak-worst_equity)/peak)
-            if side*(favorable/p-1)>=tp:
-                exitp=p*(1+side*tp);j=k;break
+            if direction*(favorable/p-1)>=tp:
+                exitp=p*(1+direction*tp);j=k;break
             # Update peak only after the adverse check: no assumed high/low ordering.
             favorable_cost=400*(1+favorable/p)*.0008*stress
             favorable_cost+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
-            peak=max(peak,equity+400*side*(favorable/p-1)-favorable_cost)
-        gross=400*side*(exitp/p-1)
+            peak=max(peak,equity+400*direction*(favorable/p-1)-favorable_cost)
+        gross=400*direction*(exitp/p-1)
         # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
         cost+=400*.0003*stress*(rows[j][0]//28800000-t//28800000)
@@ -113,7 +114,7 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(KINDS,(1,-1),thresholds,(.008,),(.012,)))
+            args_list=list(product(KINDS,(1,-1,0),thresholds,(.008,),(.012,)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
