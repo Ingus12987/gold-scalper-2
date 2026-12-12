@@ -54,6 +54,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     for i,trend,mom,hi,lo,vol in fs:
         if i<free or i<start or i+241>=end: continue
+        if dd >= .10-1e-12: break
         candidates = [s for s in (1,-1) if signal_for(kind,s,threshold,trend,mom,hi,lo,vol)] if side == 0 else [side] if signal_for(kind,side,threshold,trend,mom,hi,lo,vol) else []
         if len(candidates) != 1 or vol<=0: continue
         direction = candidates[0]
@@ -73,7 +74,11 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
             reserve+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
             worst_equity=equity+400*direction*(adverse/p-1)-reserve
             if worst_equity<=peak*.90:
-                floor_return=(peak*.90-equity+reserve)/400
+                # Solve equity floor using costs at the actual trigger price, not candle extreme.
+                rate=.0008*stress
+                funding=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
+                floor_ratio=(peak*.90-equity+400*direction+400*rate+funding)/(400*(direction-rate))
+                floor_return=floor_ratio-1
                 floor_price=p*(1+direction*floor_return)
                 stop_price=p*(1-direction*sl)
                 trigger=max(floor_price,stop_price) if direction==1 else min(floor_price,stop_price)
