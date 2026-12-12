@@ -61,7 +61,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,stress=1):
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
-        sl=max(stop,vol*2);tp=max(take,vol*2)
+        sl=max(stop,vol*1.25);tp=max(take,vol*1.5)
         exitp=rows[i+240][4];j=i+240
         for k in range(i+1,i+241):
             _,o,h,l,c=rows[k]
@@ -118,7 +118,7 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(KINDS,(1,-1,0),thresholds,(.008,),(.012,)))
+            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
