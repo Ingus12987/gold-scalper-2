@@ -136,10 +136,14 @@ def main():
     rows=rows[:b];fs=features(rows[:a])
     print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
     # TRAIN-only research: validation requires a separately frozen protocol.
+    shard=int(os.getenv("XRP_SHARD","0")); shards=int(os.getenv("XRP_SHARDS","1"))
+    if not 0<=shard<shards<=len(KINDS): raise ValueError("invalid XRP shard")
+    kinds=KINDS[shard::shards]
+    print("TRAIN_SHARD",shard,shards,kinds,flush=True)
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25),(0,4),(False,True)))
+            args_list=list(product(kinds,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25),(0,4),(False,True)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
