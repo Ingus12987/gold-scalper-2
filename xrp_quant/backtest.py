@@ -12,16 +12,27 @@ def load():
 def features(rows):
     out=[]
     streak=0
+    closed={}
+    previous={}
+    periods=(1,5,15,30,60,240,1440)
+    for i in range(len(rows)):
+        t=rows[i][0]+60000
+        for p in periods:
+            if t%(p*60000)==0 and i>=2*p-1 and rows[i][0]-rows[i-2*p+1][0]==(2*p-1)*60000:
+                previous.setdefault(i,{})[p]=(rows[i][4]/rows[i-p][4]-1)
+    last={}
     for i in range(1,len(rows)):
         streak=streak+1 if rows[i][0]-rows[i-1][0]==60000 else 0
-        if streak<240: continue
+        if streak==0: last.clear()
+        for p,v in previous.get(i,{}).items(): last[p]=v
+        if streak<2880 or len(last)!=7: continue
         t,o,h,l,c,volume=rows[i]
         a=rows[i-15:i]
         hi=max(r[2] for r in a);lo=min(r[3] for r in a)
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
         baseline=statistics.mean(r[5] for r in a)
         relative_volume=volume/baseline if baseline>0 else 0
-        out.append((i,c/rows[i-240][4]-1,c/rows[i-60][4]-1,c/hi-1,c/lo-1,vol,relative_volume))
+        out.append((i,c/rows[i-240][4]-1,c/rows[i-60][4]-1,c/hi-1,c/lo-1,vol,relative_volume,tuple(last[p] for p in periods)))
     return out
 def signal_for(kind,s,t,tr,m,h,l,v):
     br=h if s==1 else -l
@@ -53,14 +64,15 @@ def signal_for(kind,s,t,tr,m,h,l,v):
 
 KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","deceleration","countertrend","range_break","quiet_break","volatile_break","trend_quiet","trend_volatile","pullback","deep_pullback","range_reclaim","range_fade","break_momentum","break_countertrend","trend_extension")
 
-def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,stress=1):
+def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
-    for i,trend,mom,hi,lo,vol,relative_volume in fs:
+    for i,trend,mom,hi,lo,vol,relative_volume,mtf in fs:
         if i<free or i<start or i+241>=end: continue
         if dd >= .10-1e-12: break
         candidates = [s for s in (1,-1) if signal_for(kind,s,threshold,trend,mom,hi,lo,vol)] if side == 0 else [side] if signal_for(kind,side,threshold,trend,mom,hi,lo,vol) else []
         if len(candidates) != 1 or vol<=0 or relative_volume<volume_min: continue
         direction = candidates[0]
+        if confirmation and sum(direction*v>0 for v in mtf[1:])<confirmation: continue
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
@@ -121,7 +133,7 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, thresholds in enumerate(((.005,.01,.02),(.003,.0075,.015)),1):
-            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25)))
+            args_list=list(product(KINDS,(1,-1,0),thresholds,(.0025,.004),(.006,),(0,1.25),(0,4)))
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
