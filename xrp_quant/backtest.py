@@ -143,8 +143,8 @@ def screen(args):
 def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
-    rows=rows[:b];fs=features(rows[:a])
-    print("ROWS_TOTAL",n,"TRAIN_END",rows[a][0],"VALID_END",rows[-1][0],flush=True)
+    rows=rows[:a];fs=features(rows)
+    print("ROWS_TOTAL",n,"TRAIN_LAST",rows[-1][0],"TRAIN_ROWS",a,flush=True)
     # TRAIN-only research: validation requires a separately frozen protocol.
     shard=int(os.getenv("XRP_SHARD","0")); shards=int(os.getenv("XRP_SHARDS","1"))
     if not 0<=shard<shards<=len(KINDS): raise ValueError("invalid XRP shard")
@@ -162,6 +162,8 @@ def main():
                 if m["win"]<.8: reasons.append("win")
                 if m["pf"] is None or m["pf"]<1.5: reasons.append("pf")
                 if stress["net"]<=0: reasons.append("stress")
+                if stress["dd"]>.10+1e-12: reasons.append("stress_drawdown")
+                if stress["n"]<200: reasons.append("stress_sample")
                 print("TRAIN_SCREEN",cycle,args,m,"STRESS",stress,"REJECT",reasons,flush=True)
     print("VALIDATION_NOT_RUN: freeze candidate and dataset before independent evaluation",flush=True)
 if __name__=="__main__":main()
