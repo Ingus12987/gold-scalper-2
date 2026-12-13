@@ -66,6 +66,9 @@ KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","
 
 def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,retest,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
+    feature_by_index=TRAIN_FEATURE_MAP
+    exits={}
+    def count_exit(reason): exits[reason]=exits.get(reason,0)+1
     for i,trend,mom,hi,lo,vol,relative_volume,mtf in fs:
         if i<free or i<start or i+241>=end: continue
         if dd >= .10-1e-12: break
@@ -83,11 +86,11 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
         sl=max(stop,vol*1.25);tp=max(take,vol*1.5)
-        exitp=rows[i+240][4];j=i+240
+        exitp=rows[i+240][4];j=i+240;reason="timeout"
         for k in range(i+1,i+241):
             _,o,h,l,c,_=rows[k]
             if rows[k][0]-rows[k-1][0]!=60000:
-                exitp=o;j=k;break
+                exitp=o;j=k;reason="gap";break
             adverse=l if direction==1 else h; favorable=h if direction==1 else l
             # Conservative intrabar equity floor, including estimated exit costs.
             # Do not assume favorable intrabar ordering or exact liquidation price.
@@ -103,17 +106,23 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
                 stop_price=p*(1-direction*sl)
                 trigger=max(floor_price,stop_price) if direction==1 else min(floor_price,stop_price)
                 exitp=min(o,trigger) if direction==1 else max(o,trigger)
-                j=k;break
+                j=k;reason="equity_floor";break
             if direction*(adverse/p-1)<=-sl:
-                exitp=min(o,p*(1-sl)) if direction==1 else max(o,p*(1+sl));j=k;break
+                exitp=min(o,p*(1-sl)) if direction==1 else max(o,p*(1+sl));j=k;reason="stop";break
             # Position survived the adverse extreme; record its unrealized drawdown.
             dd=max(dd,(peak-worst_equity)/peak)
             if direction*(favorable/p-1)>=tp:
-                exitp=p*(1+direction*tp);j=k;break
+                exitp=p*(1+direction*tp);j=k;reason="target";break
             # Update peak only after the adverse check: no assumed high/low ordering.
             favorable_cost=400*(1+favorable/p)*.0008*stress
             favorable_cost+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
             peak=max(peak,equity+400*direction*(favorable/p-1)-favorable_cost)
+            f=feature_by_index.get(k)
+            if f is not None and k<i+240:
+                _,tr,mo,bh,bl,v,rv,mt=f
+                if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
+                    j=k+1;exitp=rows[j][1];reason="opposite_signal";break
+        count_exit(reason)
         gross=400*direction*(exitp/p-1)
         # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
@@ -122,10 +131,11 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd)
+    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd,exits=exits)
 def init_worker(rows,fs,end):
-    global TRAIN_ROWS, TRAIN_FS, TRAIN_END
+    global TRAIN_ROWS, TRAIN_FS, TRAIN_END, TRAIN_FEATURE_MAP
     TRAIN_ROWS,TRAIN_FS,TRAIN_END=rows,fs,end
+    TRAIN_FEATURE_MAP={f[0]:f for f in fs}
 def screen(args):
     m=run(TRAIN_ROWS,TRAIN_FS,240,TRAIN_END,*args)
     stress=run(TRAIN_ROWS,TRAIN_FS,240,TRAIN_END,*args,stress=2)
