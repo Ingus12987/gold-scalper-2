@@ -1,14 +1,19 @@
 name: XRP TRAIN parallel
 on:
+  push:
+    paths:
+      - '.github/workflows/xrp-train-parallel.yml'
+      - 'xrp_quant/**'
   workflow_dispatch:
     inputs:
       source_run:
         description: Existing XRP history artifact run ID
         required: true
-        default: '49043158727'
+        default: '48200360452'
       artifact_name:
         description: Exact history artifact name
         required: true
+        default: xrp-history
 permissions:
   contents: read
   actions: read
@@ -32,8 +37,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.source_run }}
-          name: ${{ inputs.artifact_name }}
+          run-id: ${{ inputs.source_run || '48200360452' }}
+          name: ${{ inputs.artifact_name || 'xrp-history' }}
       - run: sha256sum xrp_quant_history.csv
       - run: |
           set -o pipefail
@@ -43,4 +48,5 @@ jobs:
         with:
           name: xrp-train-shard-${{ matrix.shard }}
           path: xrp_results.txt
+          if-no-files-found: error
           retention-days: 7
