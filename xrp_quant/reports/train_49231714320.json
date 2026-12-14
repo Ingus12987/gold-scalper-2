@@ -1,0 +1,165 @@
+{
+  "run": 49231714320,
+  "total": 5760,
+  "accepted": 0,
+  "positive": 129,
+  "stressPositive": 58,
+  "maxTrades": 42,
+  "maxStressTrades": 18,
+  "counts": {
+    "sample": 5760,
+    "net": 5631,
+    "win": 5720,
+    "pf": 5726,
+    "stress": 5702,
+    "stress_sample": 5760
+  },
+  "best": [
+    {
+      "cycle": 1,
+      "args": "('volatile_break', 1, 0.02, 0.0025, 0.006, 0, 0, False)",
+      "normal": {
+        "n": 2,
+        "win": 1,
+        "net": 11.596850060981268,
+        "pf": null,
+        "dd": 0.04023964101261541,
+        "exits": {
+          "target": 2
+        }
+      },
+      "stress": {
+        "n": 2,
+        "win": 1,
+        "net": 10.30654033315022,
+        "pf": null,
+        "dd": 0.046612547625095285,
+        "exits": {
+          "target": 2
+        }
+      },
+      "reject": [
+        "sample",
+        "pf",
+        "stress_sample"
+      ]
+    },
+    {
+      "cycle": 1,
+      "args": "('volatile_break', 1, 0.02, 0.004, 0.006, 0, 0, False)",
+      "normal": {
+        "n": 2,
+        "win": 1,
+        "net": 11.596850060981268,
+        "pf": null,
+        "dd": 0.04023964101261541,
+        "exits": {
+          "target": 2
+        }
+      },
+      "stress": {
+        "n": 2,
+        "win": 1,
+        "net": 10.30654033315022,
+        "pf": null,
+        "dd": 0.046612547625095285,
+        "exits": {
+          "target": 2
+        }
+      },
+      "reject": [
+        "sample",
+        "pf",
+        "stress_sample"
+      ]
+    },
+    {
+      "cycle": 1,
+      "args": "('deep_pullback', 0, 0.02, 0.0025, 0.006, 0, 4, False)",
+      "normal": {
+        "n": 6,
+        "win": 0.8333333333333334,
+        "net": 10.048105658211043,
+        "pf": 6.862580394263694,
+        "dd": 0.03789085428496886,
+        "exits": {
+          "stop": 1,
+          "target": 5
+        }
+      },
+      "stress": {
+        "n": 6,
+        "win": 0.8333333333333334,
+        "net": 6.21537033099938,
+        "pf": 3.6394499776219846,
+        "dd": 0.04478849744613813,
+        "exits": {
+          "stop": 1,
+          "target": 5
+        }
+      },
+      "reject": [
+        "sample",
+        "stress_sample"
+      ]
+    },
+    {
+      "cycle": 1,
+      "args": "('trend_volatile', -1, 0.02, 0.0025, 0.006, 1.25, 0, True)",
+      "normal": {
+        "n": 1,
+        "win": 1,
+        "net": 6.699997727623996,
+        "pf": null,
+        "dd": 0.017224177932838956,
+        "exits": {
+          "target": 1
+        }
+      },
+      "stress": {
+        "n": 1,
+        "win": 1,
+        "net": 6.065865031962624,
+        "pf": null,
+        "dd": 0.023632830353248976,
+        "exits": {
+          "target": 1
+        }
+      },
+      "reject": [
+        "sample",
+        "pf",
+        "stress_sample"
+      ]
+    },
+    {
+      "cycle": 1,
+      "args": "('trend_volatile', -1, 0.02, 0.0025, 0.006, 1.25, 4, True)",
+      "normal": {
+        "n": 1,
+        "win": 1,
+        "net": 6.699997727623996,
+        "pf": null,
+        "dd": 0.017224177932838956,
+        "exits": {
+          "target": 1
+        }
+      },
+      "stress": {
+        "n": 1,
+        "win": 1,
+        "net": 6.065865031962624,
+        "pf": null,
+        "dd": 0.023632830353248976,
+        "exits": {
+          "target": 1
+        }
+      },
+      "reject": [
+        "sample",
+        "pf",
+        "stress_sample"
+      ]
+    }
+  ]
+}
