@@ -1,5 +1,5 @@
 """Read-only public market observations; no orders or credentials."""
-import concurrent.futures, json, time, urllib.request, statistics
+import concurrent.futures, json, time, urllib.request, statistics, math
 from datetime import datetime, timezone
 
 SOURCES = {
@@ -14,7 +14,7 @@ def fetch(item):
     try:
         with urllib.request.urlopen(url,timeout=8) as r:
             price=float(extract(json.load(r)))
-        if price<=0: raise ValueError("Invalid price")
+        if not math.isfinite(price) or price<=0: raise ValueError("Invalid price")
         return name,{"price":price,"latency_ms":round((time.monotonic()-start)*1000),"received_at":time.time()}
     except Exception as e:
         return name,{"error":str(e)}
@@ -25,11 +25,12 @@ def snapshot():
     median=statistics.median(good) if good else None
     bingx=quotes["BingX"].get("price")
     return {"utc":datetime.now(timezone.utc).isoformat(),"quotes":quotes,
-            "usable":bingx is not None and len(good)>=3,
-            "bingx_basis_bps":10000*(bingx/median-1) if bingx and median else None}
+            "usable":bingx is not None,
+            "cross_exchange_usable":bingx is not None and len(good)>=3,
+            "bingx_basis_bps":10000*(bingx/median-1) if bingx and median and len(good)>=3 else None}
 if __name__=="__main__":
     row=snapshot()
     print(json.dumps(row))
     with open("xrp_market_observations.jsonl","a") as f:
         f.write(json.dumps(row)+"\n")
-    if not row["usable"]: raise SystemExit("Insufficient exchange coverage")
+    if not row["usable"]: raise SystemExit("BingX quote unavailable")
