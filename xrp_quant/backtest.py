@@ -87,6 +87,17 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
         sl=max(stop,vol*1.25);tp=max(take,vol*1.5)
+        # Reject entries whose planned stop plus stressed round-trip costs
+        # would exhaust the remaining drawdown budget. Gaps can still exceed it.
+        stop_ratio=1-direction*sl
+        if stop_ratio<=0:
+            continue
+        planned_loss=400*sl+400*(1+stop_ratio)*.0008*2
+        # A four-hour holding window can cross at most one 8h funding boundary.
+        planned_loss+=400*.0003*2
+        if planned_loss>=equity-peak*.90:
+            count_exit("entry_risk_reject")
+            continue
         exitp=rows[i+240][4];j=i+240;reason="timeout"
         for k in range(i+1,i+241):
             _,o,h,l,c,_=rows[k]
