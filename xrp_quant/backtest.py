@@ -7,6 +7,7 @@ def load():
         rows=sorted((int(r["time"]),float(r["open"]),float(r["high"]),float(r["low"]),float(r["close"]),float(r["volume"])) for r in csv.DictReader(f))
     assert all(math.isfinite(r[5]) and r[5]>=0 and r[0]%60000==0 for r in rows)
     assert len({r[0] for r in rows})==len(rows)
+    assert all(all(math.isfinite(x) for x in r[1:5]) for r in rows)
     assert all(0<r[3]<=min(r[1],r[4])<=max(r[1],r[4])<=r[2] for r in rows)
     return rows
 def features(rows):
@@ -131,7 +132,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
             if f is not None and k<i+240:
                 _,tr,mo,bh,bl,v,rv,mt=f
                 if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not retest or confirmed_retest(rows,k,-direction)) and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
-                    j=k+1;exitp=rows[j][1];reason="opposite_signal";break
+                    j=k+1;exitp=rows[j][1];reason="gap" if rows[j][0]-rows[k][0]!=60000 else "opposite_signal";break
         count_exit(reason)
         gross=400*direction*(exitp/p-1)
         # Conservative assumed fee/slippage/spread and funding per crossed UTC 8h boundary.
@@ -171,6 +172,8 @@ def main():
                 if m["net"]<=0: reasons.append("net")
                 if m["win"]<.8: reasons.append("win")
                 if m["pf"] is None or m["pf"]<1.5: reasons.append("pf")
+                if stress["win"]<.8: reasons.append("stress_win")
+                if stress["pf"] is None or stress["pf"]<1.5: reasons.append("stress_pf")
                 if stress["net"]<=0: reasons.append("stress")
                 if stress["dd"]>.10+1e-12: reasons.append("stress_drawdown")
                 if stress["n"]<200: reasons.append("stress_sample")
