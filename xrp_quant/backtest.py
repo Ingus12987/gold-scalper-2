@@ -38,29 +38,27 @@ def signal_for(kind,s,t,tr,m,h,l,v):
     br=h if s==1 else -l
     opp=-l if s==1 else h
     a=s*tr; b=s*m
-    rules={
-        "trend": a>t and b>0,
-        "breakout": br>0 and a>t,
-        "reversal": b < -t and a>0,
-        "momentum": b>t,
-        "dual_momentum": a>t and b>t,
-        "acceleration": b>t and b>a/4,
-        "deceleration": a>t and 0<b<a/4,
-        "countertrend": a < -t and b>t,
-        "range_break": br>t/4,
-        "quiet_break": br>0 and v<t/4,
-        "volatile_break": br>0 and v>t/2,
-        "trend_quiet": a>t and b>0 and v<t/4,
-        "trend_volatile": a>t and b>0 and v>t/2,
-        "pullback": a>t and -t<b<0,
-        "deep_pullback": a>2*t and b < -t,
-        "range_reclaim": a>0 and b>0 and 0<opp<t/4,
-        "range_fade": a<0 and b<0 and 0<opp<t/4,
-        "break_momentum": br>0 and b>t,
-        "break_countertrend": br>0 and a < -t,
-        "trend_extension": a>2*t and b>t/2 and br>0,
-    }
-    return rules[kind]
+    if kind == "trend": return a>t and b>0
+    if kind == "breakout": return br>0 and a>t
+    if kind == "reversal": return b < -t and a>0
+    if kind == "momentum": return b>t
+    if kind == "dual_momentum": return a>t and b>t
+    if kind == "acceleration": return b>t and b>a/4
+    if kind == "deceleration": return a>t and 0<b<a/4
+    if kind == "countertrend": return a < -t and b>t
+    if kind == "range_break": return br>t/4
+    if kind == "quiet_break": return br>0 and v<t/4
+    if kind == "volatile_break": return br>0 and v>t/2
+    if kind == "trend_quiet": return a>t and b>0 and v<t/4
+    if kind == "trend_volatile": return a>t and b>0 and v>t/2
+    if kind == "pullback": return a>t and -t<b<0
+    if kind == "deep_pullback": return a>2*t and b < -t
+    if kind == "range_reclaim": return a>0 and b>0 and 0<opp<t/4
+    if kind == "range_fade": return a<0 and b<0 and 0<opp<t/4
+    if kind == "break_momentum": return br>0 and b>t
+    if kind == "break_countertrend": return br>0 and a < -t
+    if kind == "trend_extension": return a>2*t and b>t/2 and br>0
+    raise ValueError(kind)
 
 KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","deceleration","countertrend","range_break","quiet_break","volatile_break","trend_quiet","trend_volatile","pullback","deep_pullback","range_reclaim","range_fade","break_momentum","break_countertrend","trend_extension")
 
