@@ -64,6 +64,12 @@ def signal_for(kind,s,t,tr,m,h,l,v):
 
 KINDS=("trend","breakout","reversal","momentum","dual_momentum","acceleration","deceleration","countertrend","range_break","quiet_break","volatile_break","trend_quiet","trend_volatile","pullback","deep_pullback","range_reclaim","range_fade","break_momentum","break_countertrend","trend_extension")
 
+def confirmed_retest(rows,i,direction):
+    if i<1 or rows[i][0]-rows[i-1][0]!=60000:
+        return False
+    prev=rows[i-1]
+    return (rows[i][4]>prev[2] and rows[i][3]<=prev[4]) if direction==1 else (rows[i][4]<prev[3] and rows[i][2]>=prev[4])
+
 def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,retest,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
     feature_by_index=TRAIN_FEATURE_MAP
@@ -76,12 +82,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         if len(candidates) != 1 or vol<=0 or relative_volume<volume_min: continue
         direction = candidates[0]
         if confirmation and sum(direction*v>0 for v in mtf[1:])<confirmation: continue
-        if retest:
-            # Require a fresh directional close through the preceding candle extreme.
-            # All inputs are known at signal close; execution remains next open.
-            prev=rows[i-1]
-            if direction==1 and not (rows[i][4]>prev[2] and rows[i][3]<=prev[4]): continue
-            if direction==-1 and not (rows[i][4]<prev[3] and rows[i][2]>=prev[4]): continue
+        if retest and not confirmed_retest(rows,i,direction): continue
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
@@ -120,7 +121,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
             f=feature_by_index.get(k)
             if f is not None and k<i+240:
                 _,tr,mo,bh,bl,v,rv,mt=f
-                if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
+                if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not retest or confirmed_retest(rows,k,-direction)) and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
                     j=k+1;exitp=rows[j][1];reason="opposite_signal";break
         count_exit(reason)
         gross=400*direction*(exitp/p-1)
