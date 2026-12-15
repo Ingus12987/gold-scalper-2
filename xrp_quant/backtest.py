@@ -142,7 +142,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,dd=dd,exits=exits)
+    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,zero_loss_positive=bool(wins and not loss),dd=dd,exits=exits)
 def init_worker(rows,fs,end):
     global TRAIN_ROWS, TRAIN_FS, TRAIN_END, TRAIN_FEATURE_MAP
     TRAIN_ROWS,TRAIN_FS,TRAIN_END=rows,fs,end
@@ -171,9 +171,9 @@ def main():
                 if m["dd"]>.10+1e-12: reasons.append("drawdown")
                 if m["net"]<=0: reasons.append("net")
                 if m["win"]<.8: reasons.append("win")
-                if m["pf"] is None or m["pf"]<1.5: reasons.append("pf")
+                if not m["zero_loss_positive"] and (m["pf"] is None or m["pf"]<1.5): reasons.append("pf")
                 if stress["win"]<.8: reasons.append("stress_win")
-                if stress["pf"] is None or stress["pf"]<1.5: reasons.append("stress_pf")
+                if not stress["zero_loss_positive"] and (stress["pf"] is None or stress["pf"]<1.5): reasons.append("stress_pf")
                 if stress["net"]<=0: reasons.append("stress")
                 if stress["dd"]>.10+1e-12: reasons.append("stress_drawdown")
                 if stress["n"]<200: reasons.append("stress_sample")
