@@ -88,6 +88,12 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         sl=max(stop,vol*1.25);tp=max(take,vol*1.5)
         # Reject entries whose planned stop plus stressed round-trip costs
         # would exhaust the remaining drawdown budget. Gaps can still exceed it.
+        # Reject targets that cannot cover stressed round-trip execution costs
+        # and one conservative funding charge, even if the target is reached.
+        target_ratio=1+direction*tp
+        if target_ratio<=0 or 400*tp<=400*(1+target_ratio)*.0008*2+400*.0003*2:
+            count_exit("target_cost_reject")
+            continue
         stop_ratio=1-direction*sl
         if stop_ratio<=0:
             continue
