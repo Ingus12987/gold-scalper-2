@@ -141,6 +141,9 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
             favorable_cost=400*(1+favorable/p)*.0008*stress
             favorable_cost+=400*.0003*stress*(rows[k][0]//28800000-t//28800000)
             peak=max(peak,equity+400*direction*(favorable/p-1)-favorable_cost)
+            # A favorable extreme may precede the adverse extreme in this bar.
+            # Conservatively account for that possible peak-to-trough drawdown.
+            dd=max(dd,(peak-worst_equity)/peak)
             f=feature_by_index.get(k)
             if f is not None and k<i+240:
                 _,tr,mo,bh,bl,v,rv,mt=f
