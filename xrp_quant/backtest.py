@@ -67,7 +67,14 @@ def confirmed_retest(rows,i,direction):
     if i<1 or rows[i][0]-rows[i-1][0]!=60000:
         return False
     prev=rows[i-1]
-    return (rows[i][4]>prev[2] and rows[i][3]<=prev[4]) if direction==1 else (rows[i][4]<prev[3] and rows[i][2]>=prev[4])
+    # Confirm a prior breakout of a fixed range, then retest that same level.
+    if i<17 or rows[i][0]-rows[i-16][0]!=16*60000:
+        return False
+    level=max(r[2] for r in rows[i-16:i-1]) if direction==1 else min(r[3] for r in rows[i-16:i-1])
+    current=rows[i]
+    if direction==1:
+        return prev[4]>level and current[3]<=level and current[4]>level
+    return prev[4]<level and current[2]>=level and current[4]<level
 
 def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,retest,stress=1):
     trades=[];free=start;equity=100;peak=100;dd=0
