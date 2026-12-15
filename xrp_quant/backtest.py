@@ -162,10 +162,25 @@ def main():
     kinds=KINDS[shard::shards]
     print("TRAIN_SHARD",shard,shards,kinds,flush=True)
     workers=max(1,min(4,os.cpu_count() or 1))
+    # Rank only TRAIN results; preserve exploration of every strategy in cycle 2.
+    ranked={}
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009))),1):
             args_list=list(product(kinds,(1,-1,0),thresholds,(.0025,.004),targets,(0,1.25),(0,4),(False,True)))
+            if cycle==2:
+                # Keep the best two side/filter combinations per family from cycle 1.
+                selected={k:set(x[1] for x in sorted(v,key=lambda x:x[0],reverse=True)[:2]) for k,v in ranked.items()}
+                args_list=[x for x in args_list if (x[1],x[5],x[6],x[7]) in selected.get(x[0],set()) or (x[5],x[6],x[7])==(0,0,False)]
+            print("TRAIN_CYCLE_CONFIGS",cycle,len(args_list),flush=True)
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
+                if cycle==1:
+                    key=(args[1],args[5],args[6],args[7])
+                    score=(stress["net"]>0 and m["net"]>0,min(m["n"],stress["n"],200),min(m["net"],stress["net"]),-max(m["dd"],stress["dd"]))
+                    bucket=ranked.setdefault(args[0],[])
+                    prior=next((x for x in bucket if x[1]==key),None)
+                    if prior is None or score>prior[0]:
+                        if prior is not None: bucket.remove(prior)
+                        bucket.append((score,key))
                 reasons=[]
                 if m["n"]<200: reasons.append("sample")
                 if m["dd"]>.10+1e-12: reasons.append("drawdown")
