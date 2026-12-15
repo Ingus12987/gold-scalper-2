@@ -191,7 +191,9 @@ def main():
             for args,m,stress in pool.map(screen,args_list,chunksize=2):
                 if cycle==1:
                     key=(args[1],args[5],args[6],args[7])
-                    score=(stress["net"]>0 and m["net"]>0, min(m["net"],stress["net"]), min(m["n"],stress["n"],200), -max(m["dd"],stress["dd"]))
+                    # Prefer repeatable evidence over isolated profitable trades.
+                    sample=min(m["n"],stress["n"])
+                    score=(stress["net"]>0 and m["net"]>0 and sample>=200, min(sample,200), stress["net"]>0 and m["net"]>0, min(m["net"],stress["net"]), -max(m["dd"],stress["dd"]))
                     bucket=ranked.setdefault(args[0],[])
                     prior=next((x for x in bucket if x[1]==key),None)
                     if prior is None or score>prior[0]:
