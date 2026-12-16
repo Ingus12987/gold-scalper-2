@@ -89,7 +89,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         if len(candidates) != 1 or vol<=0 or relative_volume<volume_min: continue
         direction = candidates[0]
         if confirmation and sum(direction*v>0 for v in mtf[1:])<confirmation: continue
-        if retest and not confirmed_retest(rows,i,direction): continue
+        if (retest or kind in ("breakout","range_break","quiet_break","volatile_break","break_momentum","break_countertrend","trend_extension")) and not confirmed_retest(rows,i,direction): continue
         if equity < 20 or dd >= .10: break
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
