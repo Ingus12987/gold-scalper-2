@@ -80,6 +80,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
     trades=[];free=start;equity=100;peak=100;dd=0
     feature_by_index=TRAIN_FEATURE_MAP
     exits={}
+    exit_net={}
     def count_exit(reason): exits[reason]=exits.get(reason,0)+1
     for i,trend,mom,hi,lo,vol,relative_volume,mtf in fs:
         if i<free or i<start or i+241>=end: continue
@@ -155,10 +156,10 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         cost=400*(1+exitp/p)*(.0005+.0002+.0001)*stress
         cost+=400*.0003*stress*(rows[j][0]//28800000-t//28800000)
         # On an exit candle use the executed exit, not a later adverse extreme.
-        net=gross-cost;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
+        net=gross-cost;exit_net[reason]=exit_net.get(reason,0.0)+net;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,zero_loss_positive=bool(wins and not loss),dd=dd,exits=exits)
+    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,zero_loss_positive=bool(wins and not loss),dd=dd,exits=exits,exit_net=exit_net)
 def init_worker(rows,fs,end):
     global TRAIN_ROWS, TRAIN_FS, TRAIN_END, TRAIN_FEATURE_MAP
     TRAIN_ROWS,TRAIN_FS,TRAIN_END=rows,fs,end
@@ -184,6 +185,7 @@ def main():
     ranked={}
     rejection_counts={}
     passed=0
+    family_diagnostics={}
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009))),1):
             args_list=list(product(kinds,(1,-1,0),thresholds,(.0025,.004),targets,(0,1.25),(0,4),(False,True)))
@@ -216,8 +218,12 @@ def main():
                 if stress["n"]<200: reasons.append("stress_sample")
                 for reason in reasons:
                     rejection_counts[reason]=rejection_counts.get(reason,0)+1
+                bucket=family_diagnostics.setdefault(args[0],{})
+                for reason,amount in stress["exit_net"].items():
+                    bucket[reason]=bucket.get(reason,0.0)+amount
                 passed+=int(not reasons)
                 print("TRAIN_SCREEN",cycle,args,m,"STRESS",stress,"REJECT",reasons,flush=True)
+    print("TRAIN_FAMILY_EXIT_NET_STRESS",family_diagnostics,flush=True)
     print("TRAIN_SUMMARY", "passed", passed, "rejections", rejection_counts, flush=True)
     print("VALIDATION_NOT_RUN: freeze candidate and dataset before independent evaluation",flush=True)
 if __name__=="__main__":main()
