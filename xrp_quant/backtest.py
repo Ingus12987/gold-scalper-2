@@ -148,7 +148,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
             f=feature_by_index.get(k)
             if f is not None and k<i+240:
                 _,tr,mo,bh,bl,v,rv,mt=f
-                if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not retest or confirmed_retest(rows,k,-direction)) and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
+                if signal_for(kind,-direction,threshold,tr,mo,bh,bl,v) and rv>=volume_min and (not (retest or kind in ("breakout","range_break","quiet_break","volatile_break","break_momentum","break_countertrend","trend_extension")) or confirmed_retest(rows,k,-direction)) and (not confirmation or sum(-direction*x>0 for x in mt[1:])>=confirmation):
                     j=k+1;exitp=rows[j][1];reason="gap" if rows[j][0]-rows[k][0]!=60000 else "opposite_signal";break
         count_exit(reason)
         gross=400*direction*(exitp/p-1)
