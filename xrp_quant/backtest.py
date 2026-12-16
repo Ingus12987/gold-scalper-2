@@ -33,6 +33,10 @@ def features(rows):
         vol=statistics.mean((r[2]-r[3])/r[4] for r in a)
         baseline=statistics.mean(r[5] for r in a)
         relative_volume=volume/baseline if baseline>0 else 0
+        # A confirmed retest uses the original breakout range, not the breakout candle high/low.
+        original=rows[i-16:i-1]
+        if confirmed_retest(rows,i,1): hi=max(r[2] for r in original)
+        if confirmed_retest(rows,i,-1): lo=min(r[3] for r in original)
         out.append((i,c/rows[i-240][4]-1,c/rows[i-60][4]-1,c/hi-1,c/lo-1,vol,relative_volume,tuple(last[p] for p in periods)))
     return out
 def signal_for(kind,s,t,tr,m,h,l,v):
