@@ -171,6 +171,8 @@ def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
     rows=rows[:a];fs=features(rows)
+    gaps=sum(rows[i][0]-rows[i-1][0]!=60000 for i in range(1,len(rows)))
+    print("TRAIN_COVERAGE", "first", rows[0][0], "last", rows[-1][0], "gaps", gaps, "eligible_bars", len(fs), flush=True)
     print("ROWS_TOTAL",n,"TRAIN_LAST",rows[-1][0],"TRAIN_ROWS",a,flush=True)
     # TRAIN-only research: validation requires a separately frozen protocol.
     shard=int(os.getenv("XRP_SHARD","0")); shards=int(os.getenv("XRP_SHARDS","1"))
@@ -180,6 +182,8 @@ def main():
     workers=max(1,min(4,os.cpu_count() or 1))
     # Rank only TRAIN results; preserve exploration of every strategy in cycle 2.
     ranked={}
+    rejection_counts={}
+    passed=0
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
         for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009))),1):
             args_list=list(product(kinds,(1,-1,0),thresholds,(.0025,.004),targets,(0,1.25),(0,4),(False,True)))
@@ -210,6 +214,10 @@ def main():
                 if stress["net"]<=0: reasons.append("stress")
                 if stress["dd"]>.10+1e-12: reasons.append("stress_drawdown")
                 if stress["n"]<200: reasons.append("stress_sample")
+                for reason in reasons:
+                    rejection_counts[reason]=rejection_counts.get(reason,0)+1
+                passed+=int(not reasons)
                 print("TRAIN_SCREEN",cycle,args,m,"STRESS",stress,"REJECT",reasons,flush=True)
+    print("TRAIN_SUMMARY", "passed", passed, "rejections", rejection_counts, flush=True)
     print("VALIDATION_NOT_RUN: freeze candidate and dataset before independent evaluation",flush=True)
 if __name__=="__main__":main()
