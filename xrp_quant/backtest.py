@@ -191,9 +191,9 @@ def main():
     passed=0
     family_diagnostics={}
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
-        for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009))),1):
-            args_list=list(product(kinds,(1,-1,0),thresholds,(.0025,.004),targets,(0,1.25),(0,4),(False,True)))
-            if cycle==2:
+        for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009)),((.0075,.015,.025),(.012,.018))),1):
+            args_list=list(product(kinds,(1,-1,0),thresholds,((.0015,.002) if cycle==3 else (.0025,.004)),targets,(0,1.25),(0,4),(False,True)))
+            if cycle>=2:
                 # Keep the best two side/filter combinations per family from cycle 1.
                 selected={k:set(x[1] for x in sorted(v,key=lambda x:x[0],reverse=True)[:2]) for k,v in ranked.items()}
                 args_list=[x for x in args_list if (x[1],x[5],x[6],x[7]) in selected.get(x[0],set()) or (x[5],x[6],x[7])==(0,0,False)]
