@@ -163,7 +163,7 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         net=gross-cost;exit_net[reason]=exit_net.get(reason,0.0)+net;trades.append(net);equity+=net;peak=max(peak,equity);dd=max(dd,(peak-equity)/peak);free=j+1
         if equity<20 or dd>=0.10:break
     wins=sum(x>0 for x in trades);loss=-sum(x for x in trades if x<0)
-    return dict(n=len(trades),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,zero_loss_positive=bool(wins and not loss),dd=dd,exits=exits,exit_net=exit_net)
+    return dict(n=len(trades),ending_equity=equity,remaining_risk_budget=max(0.0,equity-peak*.90),win=wins/max(1,len(trades)),net=sum(trades),pf=sum(x for x in trades if x>0)/loss if loss else None,zero_loss_positive=bool(wins and not loss),dd=dd,exits=exits,exit_net=exit_net)
 def init_worker(rows,fs,end):
     global TRAIN_ROWS, TRAIN_FS, TRAIN_END, TRAIN_FEATURE_MAP
     TRAIN_ROWS,TRAIN_FS,TRAIN_END=rows,fs,end
@@ -176,6 +176,10 @@ def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
     # Holdout prices are not used in feature construction or selection.
     rows=rows[:a];fs=features(rows)
+    # Reject an unfinished TRAIN candle even if the source accidentally includes it.
+    now_ms=int(datetime.datetime.now(datetime.timezone.utc).timestamp()*1000)
+    if not rows or rows[-1][0]+60000>now_ms:
+        raise ValueError("TRAIN contains an unfinished UTC candle")
     gaps=sum(rows[i][0]-rows[i-1][0]!=60000 for i in range(1,len(rows)))
     print("TRAIN_COVERAGE", "first", rows[0][0], "last", rows[-1][0], "gaps", gaps, "eligible_bars", len(fs), flush=True)
     print("ROWS_TOTAL",n,"TRAIN_LAST",rows[-1][0],"TRAIN_ROWS",a,flush=True)
