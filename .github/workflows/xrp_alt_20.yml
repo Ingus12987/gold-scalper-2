@@ -1,0 +1,55 @@
+name: xrp-20-strategies-train-only
+on:
+  push:
+    paths:
+      - '.github/workflows/xrp_alt_20.yml'
+      - 'xrp_quant/alt/**'
+  workflow_dispatch:
+    inputs:
+      data_path: { description: "1m OHLCV CSV in repo", default: "xrp_quant_history.csv" }
+permissions: { contents: read, actions: read }
+concurrency: { group: xrp-20, cancel-in-progress: false }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: xrp_quant/alt/requirements.txt }
+      - run: pip install -r xrp_quant/alt/requirements.txt
+      - run: cd xrp_quant/alt && python -m pytest -q test_engine.py
+  strategies:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { idx: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: xrp_quant/alt/requirements.txt }
+      - run: pip install -r xrp_quant/alt/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '48200360452'
+          name: xrp-history
+      - env: { DATA: "${{ inputs.data_path || 'xrp_quant_history.csv' }}" }
+        run: cd xrp_quant/alt && python research20.py --data "$GITHUB_WORKSPACE/$DATA" --idx ${{ matrix.idx }} --out "$GITHUB_WORKSPACE/results20"
+      - uses: actions/upload-artifact@v4
+        with: { name: "s20-${{ matrix.idx }}", path: results20/ }
+  merge:
+    needs: strategies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r xrp_quant/alt/requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { path: results20 }
+      - run: set -o pipefail; cd xrp_quant/alt && python research20.py --merge --out "$GITHUB_WORKSPACE/results20" | tee "$GITHUB_WORKSPACE/results20/summary.txt"
+      - uses: actions/upload-artifact@v4
+        with: { name: s20-summary, path: "results20/*" }

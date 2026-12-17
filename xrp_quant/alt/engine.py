@@ -1,0 +1,91 @@
+"""Data loading, TRAIN split, execution simulator, metrics. DEMO research only."""
+from dataclasses import dataclass
+import numpy as np
+import pandas as pd
+
+MIN_MS = 60_000
+SPLITS = {"train": (0.0, 0.6), "validation": (0.6, 0.8), "holdout": (0.8, 1.0)}
+
+@dataclass(frozen=True)
+class Costs:
+    fee: float = 0.0005        # taker, per side
+    slip: float = 0.0003       # slippage + half spread, per side
+    funding: float = 0.0001    # per 8h, always treated as a cost
+    def stressed(self):
+        return Costs(self.fee * 2, self.slip * 2, self.funding * 2)
+
+def load(path, stage="train"):
+    """Returns ONLY the requested time segment; later data never reaches the caller."""
+    df = pd.read_csv(path)
+    df.columns = [c.strip().lower() for c in df.columns]
+    t = next(c for c in ("timestamp", "open_time", "time", "datetime", "date") if c in df.columns)
+    if np.issubdtype(df[t].dtype, np.number):
+        ts = df[t].astype("int64")
+        if ts.iloc[0] < 10**11:
+            ts = ts * 1000
+    else:
+        ts = (pd.to_datetime(df[t], utc=True) - pd.Timestamp(0, tz="UTC")) // pd.Timedelta("1ms")
+    df = df.assign(ts=ts)[["ts", "open", "high", "low", "close", "volume"]]
+    df = df.drop_duplicates("ts").sort_values("ts").reset_index(drop=True)
+    bad = (df.high < df[["open", "close", "low"]].max(axis=1)) | (df.low > df[["open", "close"]].min(axis=1))
+    if bad.any() or df.isna().any().any():
+        raise ValueError(f"Broken OHLCV rows: {int(bad.sum())}, or NaN present")
+    a, b = SPLITS[stage]
+    return df.iloc[int(len(df) * a):int(len(df) * b)].reset_index(drop=True)
+
+def simulate(m1, i, side, sl, tp, max_hold, c):
+    """Entry at open of 1m bar i. SL wins if both touched in one bar. Returns dict or None."""
+    ts, o, h, l, cl = m1
+    end = i + max_hold
+    if end >= len(o):
+        return None                      # no truncated trades at the end of a segment
+    entry = o[i] * (1 + side * c.slip)
+    stop, take = entry * (1 - side * sl), entry * (1 + side * tp)
+    adverse = l[i:end] if side == 1 else h[i:end]
+    favour = h[i:end] if side == 1 else l[i:end]
+    hit_s = np.flatnonzero(side * (adverse - stop) <= 0)
+    hit_t = np.flatnonzero(side * (favour - take) >= 0)
+    ks = hit_s[0] if hit_s.size else max_hold
+    kt = hit_t[0] if hit_t.size else max_hold
+    if ks == max_hold and kt == max_hold:
+        j, raw, why = end, o[end], "time"
+        k = max_hold - 1
+    elif ks <= kt:
+        k, why = ks, "sl"
+        j = i + k
+        raw = min(stop, o[j]) if side == 1 else max(stop, o[j])   # gap through stop
+    else:
+        k, why = kt, "tp"
+        j, raw = i + k, take             # conservative: no positive gap bonus
+    exit_px = raw * (1 - side * c.slip)
+    hours = (ts[j] - ts[i]) / 3_600_000
+    ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
+    worst = min(side * (adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()) - side * entry, 0) / entry
+    worst = max(worst, -sl - c.slip)
+    return {"entry_i": i, "exit_i": j, "entry_ts": int(ts[i]), "exit_ts": int(ts[j]),
+            "side": side, "sl": sl, "tp": tp, "ret": float(ret),
+            "mae": float(worst - c.fee - c.slip), "why": why}
+
+def metrics(trades, capital=100.0, margin=20.0, lev=20.0):
+    notional = margin * lev
+    eq = peak = capital
+    dd = 0.0
+    pnl = []
+    for t in trades:
+        if eq < margin:
+            break
+        low = eq + max(notional * min(t["mae"], t["ret"]), -margin)
+        dd = max(dd, (peak - low) / peak)
+        p = max(notional * t["ret"], -margin)
+        eq += p
+        peak = max(peak, eq)
+        dd = max(dd, (peak - eq) / peak)
+        pnl.append(p)
+    n = len(pnl)
+    gp = sum(p for p in pnl if p > 0)
+    gl = -sum(p for p in pnl if p < 0)
+    w = sum(p > 0 for p in pnl)
+    z, ph = 1.96, w / n if n else 0.0
+    lb = (ph + z*z/(2*n) - z*((ph*(1-ph) + z*z/(4*n))/n) ** 0.5) / (1 + z*z/n) if n else 0.0
+    return {"trades": n, "win_rate": ph, "wr_ci_low": lb, "net": eq - capital,
+            "pf": gp / gl if gl else (float("inf") if gp else 0.0), "max_dd": dd}
