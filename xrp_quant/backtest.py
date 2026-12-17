@@ -149,6 +149,10 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
             # A favorable extreme may precede the adverse extreme in this bar.
             # Conservatively account for that possible peak-to-trough drawdown.
             dd=max(dd,(peak-worst_equity)/peak)
+            # If a new intrabar peak makes the conservative drawdown limit
+            # ambiguous, exit at the next open rather than continue holding.
+            if dd>=.10 and k<i+240:
+                j=k+1;exitp=rows[j][1];reason="gap" if rows[j][0]-rows[k][0]!=60000 else "drawdown_exit";break
             f=feature_by_index.get(k)
             if f is not None and k<i+240:
                 _,tr,mo,bh,bl,v,rv,mt=f
@@ -195,8 +199,8 @@ def main():
     passed=0
     family_diagnostics={}
     with ProcessPoolExecutor(max_workers=workers,initializer=init_worker,initargs=(rows[:a],fs,a)) as pool:
-        for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009)),((.0075,.015,.025),(.012,.018))),1):
-            args_list=list(product(kinds,(1,-1,0),thresholds,((.0015,.002) if cycle==3 else (.0025,.004)),targets,(0,1.25),(0,4),(False,True)))
+        for cycle, (thresholds, targets) in enumerate((((.005,.01,.02),(.006,)),((.003,.0075,.015),(.0035,.009)),((.0075,.015,.025),(.012,.018)),((.004,.008,.012),(.006,.010))),1):
+            args_list=list(product(kinds,(1,-1,0),thresholds,((.0015,.002) if cycle==3 else (.002,.003) if cycle==4 else (.0025,.004)),targets,(0,1.25),(0,4),(False,True)))
             if cycle>=2:
                 # Keep the best two side/filter combinations per family from cycle 1.
                 selected={k:set(x[1] for x in sorted(v,key=lambda x:x[0],reverse=True)[:2]) for k,v in ranked.items()}
