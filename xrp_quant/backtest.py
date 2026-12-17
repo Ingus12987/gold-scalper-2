@@ -98,20 +98,20 @@ def run(rows,fs,start,end,kind,side,threshold,stop,take,volume_min,confirmation,
         t,p,*_=rows[i+1]
         if t-rows[i][0]!=60000:continue
         sl=max(stop,vol*1.25);tp=max(take,vol*1.5)
-        # Reject entries whose planned stop plus stressed round-trip costs
-        # would exhaust the remaining drawdown budget. Gaps can still exceed it.
-        # Reject targets that cannot cover stressed round-trip execution costs
+        # Reject entries whose planned stop plus scenario-specific round-trip costs
+        # would exhaust the remaining drawdown budget in this scenario. Gaps can still exceed it.
+        # Reject targets that cannot cover scenario-specific round-trip execution costs
         # and one conservative funding charge, even if the target is reached.
         target_ratio=1+direction*tp
-        if target_ratio<=0 or 400*tp<=400*(1+target_ratio)*.0008*2+400*.0003*2:
+        if target_ratio<=0 or 400*tp<=400*(1+target_ratio)*.0008*stress+400*.0003*stress:
             count_exit("target_cost_reject")
             continue
         stop_ratio=1-direction*sl
         if stop_ratio<=0:
             continue
-        planned_loss=400*sl+400*(1+stop_ratio)*.0008*2
+        planned_loss=400*sl+400*(1+stop_ratio)*.0008*stress
         # A four-hour holding window can cross at most one 8h funding boundary.
-        planned_loss+=400*.0003*2
+        planned_loss+=400*.0003*stress
         if planned_loss>=equity-peak*.90:
             count_exit("entry_risk_reject")
             continue
