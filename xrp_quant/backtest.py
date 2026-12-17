@@ -178,8 +178,10 @@ def screen(args):
     return args,m,stress
 def main():
     rows=load();n=len(rows);a=int(n*.6);b=int(n*.8)
+    if a<2881: raise ValueError("Insufficient TRAIN warmup")
     # Holdout prices are not used in feature construction or selection.
     rows=rows[:a];fs=features(rows)
+    if not fs: raise ValueError("No eligible contiguous TRAIN features")
     # Reject an unfinished TRAIN candle even if the source accidentally includes it.
     now_ms=int(datetime.datetime.now(datetime.timezone.utc).timestamp()*1000)
     if not rows or rows[-1][0]+60000>now_ms:
@@ -237,6 +239,7 @@ def main():
                 print("TRAIN_SCREEN",cycle,args,m,"STRESS",stress,"REJECT",reasons,flush=True)
     print("TRAIN_FAMILY_EXIT_NET_STRESS",family_diagnostics,flush=True)
     print("TRAIN_SUMMARY", "passed", passed, "rejections", rejection_counts, flush=True)
+    print("TRAIN_FUNDING_SOURCE", "ASSUMED_NOT_HISTORICAL", flush=True)
     print("TRAIN_COST_ASSUMPTIONS", "fee_per_side", .0005, "slippage_per_side", .0002, "spread_per_side", .0001, "funding_per_8h_assumed", .0003, "stress_multiplier", 2, flush=True)
     print("VALIDATION_NOT_RUN: freeze candidate and dataset before independent evaluation",flush=True)
 if __name__=="__main__":main()
