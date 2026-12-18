@@ -51,3 +51,46 @@ def test_risk_and_exit():
     assert exit_signal(-.1,False,False,False)
     assert exit_signal(5,False,False,True)
     assert not exit_signal(5,False,False,False)
+
+@dataclass(frozen=True)
+class FrozenModel:
+    cutoff: int
+    side: int
+    mean: tuple
+    scale: tuple
+    beta: tuple
+    haircut: float
+
+    def predict(self, ts, features):
+        if ts < self.cutoff:
+            return -math.inf
+        q = np.asarray(features, dtype=float)
+        if q.shape != (len(self.mean),) or not np.isfinite(q).all():
+            return -math.inf
+        return float(np.r_[1., (q-self.mean)/self.scale] @ self.beta - self.haircut)
+
+def freeze_train(samples, cutoff, side, min_samples=50):
+    """Fit once using only labels closed strictly before TRAIN cutoff."""
+    rows = [s for s in samples if s.signal_ts < s.closed_ts < cutoff and s.side == side]
+    if len(rows) < min_samples:
+        raise ValueError("Insufficient closed TRAIN samples")
+    x = np.asarray([s.features for s in rows], dtype=float)
+    y = np.asarray([s.net_usdt for s in rows], dtype=float)
+    if x.ndim != 2 or not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ValueError("Invalid TRAIN data")
+    mu, sd = x.mean(axis=0), np.maximum(x.std(axis=0), 1e-8)
+    a = np.column_stack((np.ones(len(x)), (x-mu)/sd))
+    penalty = np.eye(a.shape[1])*10
+    penalty[0,0] = 0
+    beta = np.linalg.solve(a.T@a+penalty, a.T@y)
+    return FrozenModel(cutoff, side, tuple(mu), tuple(sd), tuple(beta),
+                       float(np.std(y-a@beta)))
+
+def test_frozen_model():
+    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(60)]
+    model = freeze_train(rows, 100, 1)
+    assert model.predict(100, (20.,)) > 1
+    assert model.predict(99, (20.,)) == -math.inf
+    rows.append(Sample(90,101,1,(20.,),-1000.))
+    assert model == freeze_train(rows, 100, 1)
+    assert model.predict(200, (20.,)) == model.predict(100, (20.,))
