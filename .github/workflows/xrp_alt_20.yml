@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: xrp_quant/alt/requirements.txt }
       - run: pip install -r xrp_quant/alt/requirements.txt
-      - run: cd xrp_quant/alt && python -m pytest -q test_engine.py
+      - run: cd xrp_quant/alt && python -m pytest -q test_engine.py && python ai_research.py --self-test
   strategies:
     needs: test
     runs-on: ubuntu-latest
