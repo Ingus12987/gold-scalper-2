@@ -61,7 +61,7 @@ def simulate(m1, i, side, sl, tp, max_hold, c):
     hours = (ts[j] - ts[i]) / 3_600_000
     ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
     worst = min(side * (adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()) - side * entry, 0) / entry
-    worst = max(worst, -sl - c.slip)
+    # Do not clip adverse gaps to the intended stop.
     return {"entry_i": i, "exit_i": j, "entry_ts": int(ts[i]), "exit_ts": int(ts[j]),
             "side": side, "sl": sl, "tp": tp, "ret": float(ret),
             "mae": float(worst - c.fee - c.slip), "why": why}
@@ -72,11 +72,11 @@ def metrics(trades, capital=100.0, margin=20.0, lev=20.0):
     dd = 0.0
     pnl = []
     for t in trades:
-        if eq < margin:
+        if eq < margin or dd >= .10:
             break
-        low = eq + max(notional * min(t["mae"], t["ret"]), -margin)
+        low = eq + notional * min(0., t["mae"], t["ret"])
         dd = max(dd, (peak - low) / peak)
-        p = max(notional * t["ret"], -margin)
+        p = notional * t["ret"]
         eq += p
         peak = max(peak, eq)
         dd = max(dd, (peak - eq) / peak)
