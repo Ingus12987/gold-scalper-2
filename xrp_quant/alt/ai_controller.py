@@ -110,16 +110,16 @@ def freeze_train(samples, cutoff, side, min_samples=50):
     penalty[0,0] = 0
     beta = np.linalg.solve(a.T@a+penalty, a.T@y)
     return FrozenModel(cutoff, side, tuple(mu), tuple(sd), tuple(beta),
-                       float(np.std(y-a@beta)))
+                       walk_forward_haircut(rows, min_samples))
 
 def test_frozen_model():
-    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(60)]
-    model = freeze_train(rows, 100, 1)
+    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(150)]
+    model = freeze_train(rows, 200, 1)
     assert model.predict(200, (20.,)) > 1
     assert model.predict(199, (20.,)) == -math.inf
     rows.append(Sample(90,201,1,(20.,),-1000.))
-    assert model == freeze_train(rows, 100, 1)
-    assert model.predict(200, (20.,)) == model.predict(100, (20.,))
+    assert model == freeze_train(rows, 200, 1)
+    assert model.predict(200, (20.,)) == model.predict(201, (20.,))
 
 
 def test_calibration_requires_out_of_sample_errors():
