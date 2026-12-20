@@ -61,10 +61,14 @@ def simulate(m1, i, side, sl, tp, max_hold, c):
     hours = (ts[j] - ts[i]) / 3_600_000
     ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
     worst = min(side * (adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()) - side * entry, 0) / entry
+    # Conservative liquidation-equivalent mark, including both execution legs.
+    adverse_mark = entry * (1 + side * worst)
+    adverse_exit = adverse_mark * (1 - side * c.slip)
+    mae_net = side * (adverse_exit - entry) / entry - c.fee * (1 + adverse_exit / entry) - c.funding * hours / 8
     # Do not clip adverse gaps to the intended stop.
     return {"entry_i": i, "exit_i": j, "entry_ts": int(ts[i]), "exit_ts": int(ts[j]),
             "side": side, "sl": sl, "tp": tp, "ret": float(ret),
-            "mae": float(worst - c.fee - c.slip), "why": why}
+            "mae": float(min(0.0, mae_net, ret)), "why": why}
 
 def metrics(trades, capital=100.0, margin=20.0, lev=20.0):
     notional = margin * lev
