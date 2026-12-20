@@ -26,12 +26,13 @@ def load(path, stage="train"):
     else:
         ts = (pd.to_datetime(df[t], utc=True) - pd.Timestamp(0, tz="UTC")) // pd.Timedelta("1ms")
     df = df.assign(ts=ts)[["ts", "open", "high", "low", "close", "volume"]]
-    df = df.drop_duplicates("ts").sort_values("ts").reset_index(drop=True)
-    bad = (df.high < df[["open", "close", "low"]].max(axis=1)) | (df.low > df[["open", "close"]].min(axis=1))
-    if bad.any() or df.isna().any().any():
-        raise ValueError(f"Broken OHLCV rows: {int(bad.sum())}, or NaN present")
+    df = df.sort_values("ts").reset_index(drop=True)
     a, b = SPLITS[stage]
     segment = df.iloc[int(len(df) * a):int(len(df) * b)].reset_index(drop=True)
+    # Validate prices only inside the selected partition; no later OHLCV inspection.
+    bad = (segment.high < segment[["open", "close", "low"]].max(axis=1)) | (segment.low > segment[["open", "close"]].min(axis=1))
+    if bad.any() or segment.isna().any().any():
+        raise ValueError("Broken OHLCV in requested segment")
     # Fail closed: bar-count horizons require contiguous UTC minute opens.
     if segment.empty or (segment.ts % MIN_MS != 0).any():
         raise ValueError("Empty segment or unaligned UTC minute timestamps")
