@@ -49,6 +49,10 @@ def simulate(m1, i, side, sl, tp, max_hold, c):
     end = i + max_hold
     if end >= len(o):
         return None                      # no truncated trades at the end of a segment
+    if side not in (-1, 1) or i < 0 or max_hold < 1:
+        raise ValueError("Invalid simulation direction or horizon")
+    if not np.isfinite([sl, tp, c.fee, c.slip, c.funding]).all() or min(sl, tp) <= 0 or max(sl, tp) >= 1 or min(c.fee, c.slip, c.funding) < 0 or c.slip >= 1 or c.fee >= 1:
+        raise ValueError("Invalid simulation risk or cost parameters")
     entry = o[i] * (1 + side * c.slip)
     stop, take = entry * (1 - side * sl), entry * (1 + side * tp)
     adverse = l[i:end] if side == 1 else h[i:end]
@@ -70,7 +74,11 @@ def simulate(m1, i, side, sl, tp, max_hold, c):
     exit_px = raw * (1 - side * c.slip)
     hours = (ts[j] - ts[i]) / 3_600_000
     ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
-    worst = min(side * (adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()) - side * entry, 0) / entry
+    worst_price = adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()
+    # Time exit occurs at next open; include adverse gap at that open.
+    if why == "time":
+        worst_price = min(worst_price, raw) if side == 1 else max(worst_price, raw)
+    worst = min(side * (worst_price - entry), 0) / entry
     # Conservative liquidation-equivalent mark, including both execution legs.
     adverse_mark = entry * (1 + side * worst)
     adverse_exit = adverse_mark * (1 - side * c.slip)
