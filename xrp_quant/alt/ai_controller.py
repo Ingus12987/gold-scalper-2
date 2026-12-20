@@ -55,7 +55,8 @@ def fit_predict(samples, ts, side, features, min_samples=50):
     return float(np.r_[1., (q-mu)/sd]@beta - walk_forward_haircut(rows, min_samples))
 
 def allow_entry(prediction, equity, peak, position_open, worst_loss):
-    return (math.isfinite(prediction) and prediction >= 1 and
+    return (all(math.isfinite(v) for v in (prediction, equity, peak, worst_loss)) and
+            prediction >= 1 and equity <= peak and equity > .9*peak and
             not position_open and peak > 0 and equity >= 20 and
             math.isfinite(worst_loss) and worst_loss >= 0 and
             equity-worst_loss >= max(20, .9*peak))
@@ -74,6 +75,10 @@ def test_risk_and_exit():
     assert allow_entry(1.1,100,100,False,2)
     assert not allow_entry(1.1,91,100,False,2)
     assert not allow_entry(.99,100,100,False,2)
+    assert not allow_entry(2, float('inf'), 100, False, 2)
+    assert not allow_entry(2, 90, 100, False, 0)
+    assert not allow_entry(2, 101, 100, False, 0)
+    assert allow_entry(2, 92, 100, False, 2)
     assert exit_signal(-.1,False,False,False)
     assert exit_signal(5,False,False,True)
     assert not exit_signal(5,False,False,False)
