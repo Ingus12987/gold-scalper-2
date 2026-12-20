@@ -31,7 +31,17 @@ def load(path, stage="train"):
     if bad.any() or df.isna().any().any():
         raise ValueError(f"Broken OHLCV rows: {int(bad.sum())}, or NaN present")
     a, b = SPLITS[stage]
-    return df.iloc[int(len(df) * a):int(len(df) * b)].reset_index(drop=True)
+    segment = df.iloc[int(len(df) * a):int(len(df) * b)].reset_index(drop=True)
+    # Fail closed: bar-count horizons require contiguous UTC minute opens.
+    if segment.empty or (segment.ts % MIN_MS != 0).any():
+        raise ValueError("Empty segment or unaligned UTC minute timestamps")
+    if (segment.ts.diff().iloc[1:] != MIN_MS).any():
+        raise ValueError("Non-contiguous 1m candles in requested segment")
+    if not np.isfinite(segment[["open", "high", "low", "close", "volume"]].to_numpy()).all():
+        raise ValueError("Non-finite OHLCV in requested segment")
+    if (segment[["open", "high", "low", "close"]] <= 0).any().any() or (segment.volume < 0).any():
+        raise ValueError("Invalid price or volume in requested segment")
+    return segment
 
 def simulate(m1, i, side, sl, tp, max_hold, c):
     """Entry at open of 1m bar i. SL wins if both touched in one bar. Returns dict or None."""
