@@ -60,8 +60,16 @@ def compare(df, sig, c, gated):
         shadow_free = closed + P["cooldown"] * MIN_MS
         if not take:
             continue
+        # Keep shadow labels identical for both models; enforce account risk on actual trades.
+        budget = equity - max(20., .9 * peak)
+        actual = simulate(m1, i, side, sl, tp, P["max_hold"], c,
+                          loss_budget=budget, notional=NOTIONAL)
+        if actual is None:
+            rejected += 1
+            continue
+        t = actual
         trades.append(t)
-        free = shadow_free
+        free = max(shadow_free, t["exit_ts"] + (P["cooldown"] + 1) * MIN_MS)
         low = equity + NOTIONAL * min(0., t["ret"], t["mae"])
         halted = (peak - low) / peak >= .10
         equity += NOTIONAL * t["ret"]
