@@ -44,7 +44,7 @@ def load(path, stage="train"):
         raise ValueError("Invalid price or volume in requested segment")
     return segment
 
-def simulate(m1, i, side, sl, tp, max_hold, c):
+def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400.0):
     """Entry at open of 1m bar i. SL wins if both touched in one bar. Returns dict or None."""
     ts, o, h, l, cl = m1
     end = i + max_hold
@@ -56,6 +56,17 @@ def simulate(m1, i, side, sl, tp, max_hold, c):
         raise ValueError("Invalid simulation risk or cost parameters")
     entry = o[i] * (1 + side * c.slip)
     stop, take = entry * (1 - side * sl), entry * (1 + side * tp)
+    # Optional remaining account risk budget, including estimated exit costs.
+    # Gap losses can exceed this budget; never claim a guaranteed cap.
+    if loss_budget is not None:
+        if not np.isfinite([loss_budget, notional]).all() or loss_budget <= 0 or notional <= 0:
+            raise ValueError("Invalid account risk budget")
+        funding_bound = c.funding * max_hold / 480
+        ratio = (side + c.fee + funding_bound - loss_budget / notional) / (side - c.fee)
+        risk_stop = entry * ratio / (1 - side * c.slip)
+        if side * (o[i] - risk_stop) <= 0:
+            return None
+        stop = max(stop, risk_stop) if side == 1 else min(stop, risk_stop)
     adverse = l[i:end] if side == 1 else h[i:end]
     favour = h[i:end] if side == 1 else l[i:end]
     hit_s = np.flatnonzero(side * (adverse - stop) <= 0)
