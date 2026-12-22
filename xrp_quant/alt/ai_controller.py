@@ -138,3 +138,10 @@ def test_invalid_feature_shape_rejected():
     rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(150)]
     assert fit_predict(rows, 200, 1, (20., 21.)) == -math.inf
     assert fit_predict(rows, 200, 1, 20.) == -math.inf
+
+
+def test_frozen_invalid_features_rejected():
+    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(150)]
+    model = freeze_train(rows, 200, 1)
+    assert model.predict(200, (float('nan'),)) == -math.inf
+    assert model.predict(200, (20., 21.)) == -math.inf
