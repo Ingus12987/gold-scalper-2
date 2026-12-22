@@ -97,6 +97,10 @@ def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400
     hours = (ts[j] - ts[i]) / 3_600_000
     ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
     worst_price = adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()
+    # Stop exits at the open must not include subsequent intrabar extremes.
+    if why == "sl" and side * (o[j] - stop) <= 0:
+        prior = adverse[:k]
+        worst_price = min(raw, prior.min()) if side == 1 and prior.size else max(raw, prior.max()) if side == -1 and prior.size else raw
     # Time exit occurs at next open; include adverse gap at that open.
     if why in ("time", "signal"):
         worst_price = min(worst_price, raw) if side == 1 else max(worst_price, raw)
