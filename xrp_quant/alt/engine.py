@@ -84,12 +84,13 @@ def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400
         k, why = kt, "tp"
         j, raw = i + k, take             # conservative: no positive gap bonus
     # A close-based decision can execute only at the following open.
-    # Existing intrabar stops/takes retain priority.
+    # At the next open, a pending signal precedes intrabar price moves.
+    # A stop already crossed at that open retains its stop classification.
     if exit_on_close is not None:
         for b in range(i, j):
             if exit_on_close(b, side, entry):
                 nxt = b + 1
-                if nxt < j or (nxt == j and why == "time"):
+                if nxt <= j and not (nxt == j and why == "sl" and side * (o[nxt] - stop) <= 0):
                     j, raw, why, k = nxt, o[nxt], "signal", b - i
                 break
     exit_px = raw * (1 - side * c.slip)
