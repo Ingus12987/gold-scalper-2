@@ -44,7 +44,7 @@ def load(path, stage="train"):
         raise ValueError("Invalid price or volume in requested segment")
     return segment
 
-def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400.0):
+def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400.0, exit_on_close=None):
     """Entry at open of 1m bar i. SL wins if both touched in one bar. Returns dict or None."""
     ts, o, h, l, cl = m1
     end = i + max_hold
@@ -83,12 +83,21 @@ def simulate(m1, i, side, sl, tp, max_hold, c, *, loss_budget=None, notional=400
     else:
         k, why = kt, "tp"
         j, raw = i + k, take             # conservative: no positive gap bonus
+    # A close-based decision can execute only at the following open.
+    # Existing intrabar stops/takes retain priority.
+    if exit_on_close is not None:
+        for b in range(i, j):
+            if exit_on_close(b, side, entry):
+                nxt = b + 1
+                if nxt < j or (nxt == j and why == "time"):
+                    j, raw, why, k = nxt, o[nxt], "signal", b - i
+                break
     exit_px = raw * (1 - side * c.slip)
     hours = (ts[j] - ts[i]) / 3_600_000
     ret = side * (exit_px - entry) / entry - c.fee * (1 + exit_px / entry) - c.funding * hours / 8
     worst_price = adverse[:k + 1].min() if side == 1 else adverse[:k + 1].max()
     # Time exit occurs at next open; include adverse gap at that open.
-    if why == "time":
+    if why in ("time", "signal"):
         worst_price = min(worst_price, raw) if side == 1 else max(worst_price, raw)
     worst = min(side * (worst_price - entry), 0) / entry
     # Conservative liquidation-equivalent mark, including both execution legs.
