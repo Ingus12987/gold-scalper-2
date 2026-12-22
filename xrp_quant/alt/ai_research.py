@@ -6,7 +6,7 @@ import argparse
 import json
 import math
 import numpy as np
-from ai_controller import Sample, fit_predict, allow_entry
+from ai_controller import Sample, fit_predict, allow_entry, exit_signal
 from engine import Costs, MIN_MS, load, metrics, simulate
 from strategy import sl_tp
 from strategies20 import features20, signals
@@ -62,8 +62,19 @@ def compare(df, sig, c, gated):
             continue
         # Keep shadow labels identical for both models; enforce account risk on actual trades.
         budget = equity - max(20., .9 * peak)
+        # Research-only close-based trailing exit; no intrabar lookahead.
+        # Arm after one initial risk unit of favorable movement; trail by one unit.
+        best = 0.
+        def trailing(b, direction, entry):
+            nonlocal best
+            move = direction * (m1[4][b] / entry - 1.)
+            best = max(best, move)
+            hit = best >= sl and best - move >= sl
+            # Remaining forecast is not yet trained: do not substitute entry forecast.
+            return exit_signal(1., False, hit, False)
         actual = simulate(m1, i, side, sl, tp, P["max_hold"], c,
-                          loss_budget=budget, notional=NOTIONAL)
+                          loss_budget=budget, notional=NOTIONAL,
+                          exit_on_close=trailing if gated else None)
         if actual is None:
             rejected += 1
             continue
@@ -112,7 +123,8 @@ def main(path):
     sig = signals(features20(df, TF), NAME)
     report = dict(stage="TRAIN only", strategy=NAME, tf=TF, config=P,
                   candles=len(df), candidate_count=len(sig),
-                  cost_note="engine.Costs: fixed funding assumption; combined half-spread/slippage")
+                  cost_note="engine.Costs: fixed funding assumption; combined half-spread/slippage",
+                  ai_exit_note="experimental close-based trailing; remaining-net model not integrated")
     for tag,c in (("normal",Costs()),("stress",Costs().stressed())):
         for gate in (False,True):
             result = compare(df,sig,c,gate)[0]
