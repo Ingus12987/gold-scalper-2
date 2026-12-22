@@ -42,3 +42,26 @@ def test_20_strategies_no_lookahead():
         a = [(s[0], s[2]) for s in signals(bf, n) if s[0] < lim]
         c = [(s[0], s[2]) for s in signals(bc, n) if s[0] < lim]
         assert a == c, n
+
+
+def test_pending_exit_precedes_next_bar_intrabar_stop():
+    for side in (1, -1):
+        ts = np.arange(6) * 60_000
+        o = np.full(6, 100.0)
+        h, l = o.copy(), o.copy()
+        h[1], l[1] = 103., 97.
+        t = simulate((ts, o, h, l, o), 0, side, .02, .02, 4,
+                     Costs(0, 0, 0), exit_on_close=lambda b, s, e: b == 0)
+        assert t["why"] == "signal" and t["exit_i"] == 1
+        assert abs(t["ret"]) < 1e-12 and abs(t["mae"]) < 1e-12
+
+
+def test_pending_exit_preserves_gap_stop():
+    for side in (1, -1):
+        ts = np.arange(6) * 60_000
+        o = np.full(6, 100.0)
+        o[1] = 100. - side * 3.
+        t = simulate((ts, o, o.copy(), o.copy(), o), 0, side, .02, .02, 4,
+                     Costs(0, 0, 0), exit_on_close=lambda b, s, e: b == 0)
+        assert t["why"] == "sl" and t["exit_i"] == 1
+        assert abs(t["ret"] + .03) < 1e-12
