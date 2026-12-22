@@ -45,6 +45,8 @@ def fit_predict(samples, ts, side, features, min_samples=50):
     x = np.asarray([s.features for s in rows], dtype=float)
     y = np.asarray([s.net_usdt for s in rows], dtype=float)
     q = np.asarray(features, dtype=float)
+    if x.ndim != 2 or q.shape != (x.shape[1],):
+        return -math.inf
     if not (np.isfinite(x).all() and np.isfinite(y).all() and np.isfinite(q).all()):
         return -math.inf
     mu, sd = x.mean(axis=0), np.maximum(x.std(axis=0), 1e-8)
@@ -130,3 +132,9 @@ def test_frozen_model():
 def test_calibration_requires_out_of_sample_errors():
     rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(60)]
     assert fit_predict(rows, 100, 1, (20.,)) == -math.inf
+
+
+def test_invalid_feature_shape_rejected():
+    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(150)]
+    assert fit_predict(rows, 200, 1, (20., 21.)) == -math.inf
+    assert fit_predict(rows, 200, 1, 20.) == -math.inf
