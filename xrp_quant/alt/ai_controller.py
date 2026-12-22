@@ -20,7 +20,7 @@ def walk_forward_haircut(rows, min_samples):
         if not len(block):
             continue
         start = rows[int(block[0])].signal_ts
-        past = [s for s in rows if s.closed_ts < start]
+        past = [s for s in rows if s.signal_ts < s.closed_ts < start]
         if len(past) < min_samples:
             continue
         x = np.asarray([s.features for s in past], dtype=float)
