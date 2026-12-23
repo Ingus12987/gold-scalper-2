@@ -1,6 +1,7 @@
 """DEMO research only. Labels are realized net USDT, never gross returns."""
 from dataclasses import dataclass
 import math
+from functools import lru_cache
 import numpy as np
 
 @dataclass(frozen=True)
@@ -42,19 +43,12 @@ def fit_predict(samples, ts, side, features, min_samples=50):
     rows = [s for s in samples if s.signal_ts < s.closed_ts < ts and s.side == side]
     if len(rows) < min_samples:
         return -math.inf
-    x = np.asarray([s.features for s in rows], dtype=float)
-    y = np.asarray([s.net_usdt for s in rows], dtype=float)
-    q = np.asarray(features, dtype=float)
-    if x.ndim != 2 or q.shape != (x.shape[1],):
+    try:
+        model = _cached_train(tuple(rows), side, min_samples)
+        return model.predict(ts, features)
+    except (ValueError, TypeError, np.linalg.LinAlgError):
         return -math.inf
-    if not (np.isfinite(x).all() and np.isfinite(y).all() and np.isfinite(q).all()):
-        return -math.inf
-    mu, sd = x.mean(axis=0), np.maximum(x.std(axis=0), 1e-8)
-    a = np.column_stack((np.ones(len(x)), (x-mu)/sd))
-    penalty = np.eye(a.shape[1])*10
-    penalty[0,0] = 0
-    beta = np.linalg.solve(a.T@a+penalty, a.T@y)
-    return float(np.r_[1., (q-mu)/sd]@beta - walk_forward_haircut(rows, min_samples))
+
 
 def allow_entry(prediction, equity, peak, position_open, worst_loss):
     return (all(math.isfinite(v) for v in (prediction, equity, peak, worst_loss)) and
@@ -145,3 +139,22 @@ def test_frozen_invalid_features_rejected():
     model = freeze_train(rows, 200, 1)
     assert model.predict(200, (float('nan'),)) == -math.inf
     assert model.predict(200, (20., 21.)) == -math.inf
+
+
+@lru_cache(maxsize=2)
+def _cached_train(rows, side, min_samples):
+    # The key includes every eligible closed label, not the signal timestamp.
+    # A newly closed or corrected label invalidates the cached fit.
+    return freeze_train(rows, max(s.closed_ts for s in rows)+1, side, min_samples)
+
+
+def test_cache_reuses_only_identical_closed_labels():
+    _cached_train.cache_clear()
+    rows = [Sample(i,i+1,1,(float(i),),2.) for i in range(150)]
+    p = fit_predict(rows, 200, 1, (20.,))
+    assert p == fit_predict(rows, 201, 1, (20.,))
+    assert _cached_train.cache_info().hits == 1
+    rows.append(Sample(200,201,1,(20.,),-10.))
+    assert p == fit_predict(rows, 201, 1, (20.,))
+    fit_predict(rows, 202, 1, (20.,))
+    assert _cached_train.cache_info().misses == 2
