@@ -94,7 +94,8 @@ class FrozenModel:
         q = np.asarray(features, dtype=float)
         if q.shape != (len(self.mean),) or not np.isfinite(q).all():
             return -math.inf
-        return float(np.r_[1., (q-self.mean)/self.scale] @ self.beta - self.haircut)
+        value = float(np.r_[1., (q-self.mean)/self.scale] @ self.beta - self.haircut)
+        return value if math.isfinite(value) else -math.inf
 
 def freeze_train(samples, cutoff, side, min_samples=50):
     """Fit once using only labels closed strictly before TRAIN cutoff."""
@@ -158,3 +159,9 @@ def test_cache_reuses_only_identical_closed_labels():
     assert p == fit_predict(rows, 201, 1, (20.,))
     fit_predict(rows, 202, 1, (20.,))
     assert _cached_train.cache_info().misses == 2
+
+
+def test_nonfinite_prediction_fails_closed():
+    model = FrozenModel(100, 1, (0.,), (1.,), (0., 1e308), 0.)
+    assert model.predict(100, (10.,)) == -math.inf
+    assert not allow_entry(model.predict(100, (10.,)), 100, 100, False, 2)
