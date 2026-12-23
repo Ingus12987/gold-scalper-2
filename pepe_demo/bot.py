@@ -64,6 +64,38 @@ def signal(rows, now):
     side="LONG" if fast>slow*1.0005 and prices[-1]>prices[-4] else "SHORT" if fast<slow*0.9995 and prices[-1]<prices[-4] else None
     return bars[-1][0],side,prices[-1]
 
+def learning_history():
+    if not JOURNAL.exists():
+        return []
+    records = []
+    with JOURNAL.open() as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+                if row.get("event") == "LEARN_RESULT" and row.get("version") == 1 and row.get("leverage") == LEVERAGE:
+                    if all(math.isfinite(float(row[k])) for k in ("net", "peak", "strength")):
+                        records.append(row)
+            except (ValueError, KeyError, TypeError):
+                continue
+    return records[-100:]
+
+def adaptive_plan(rows, stamp, side, history):
+    prices = [float(r["close"]) for r in sorted(rows, key=lambda r:int(r["time"])) if int(r["time"]) <= stamp][-35:]
+    strength = abs(ema(prices,9)/ema(prices,21)-1)
+    volatility = sum(abs(b/a-1) for a,b in zip(prices[-15:-1],prices[-14:]))/14
+    similar = [r for r in history if r["side"] == side][-20:]
+    losses = [r for r in similar if float(r["net"]) < 0]
+    # Conservative, bounded adaptation; no increase in position size or stop distance.
+    cautious = len(similar)>=5 and len(losses)/len(similar)>=0.6
+    threshold = max(0.0005, volatility*0.5) * (1.5 if cautious else 1)
+    # Earlier fixed exchange TP only when repeated profitable excursions reversed into losses.
+    reversals = [float(r["peak"]) for r in losses if float(r["peak"])>=0.65]
+    target = TP
+    if len(reversals)>=3:
+        median = sorted(reversals)[len(reversals)//2]
+        target = min(TP, max(Decimal("0.0035"), Decimal(str(median*0.85))/ (MARGIN*LEVERAGE)))
+    return strength>=threshold, strength, volatility, target, len(similar), len(losses)
+
 def list_response(data, key):
     if isinstance(data, dict): data=data.get(key)
     if not isinstance(data,list): raise RuntimeError("Unexpected "+key+" response")
@@ -87,7 +119,7 @@ def startup(c):
     if mode not in (True,False,"true","false"): raise RuntimeError("Unknown position mode")
     return mode in (True,"true")
 
-def order_params(side, price, hedge, contract):
+def order_params(side, price, hedge, contract, target=TP):
     if side not in ("LONG","SHORT"): raise RuntimeError("Bad signal")
     qty=(MARGIN*LEVERAGE/price).quantize(Decimal(1).scaleb(-int(contract["quantityPrecision"])),rounding=ROUND_DOWN)
     if qty<Decimal(str(contract["tradeMinQuantity"])) or qty*price<Decimal(str(contract["tradeMinUSDT"])):
@@ -95,7 +127,7 @@ def order_params(side, price, hedge, contract):
     tick=Decimal(1).scaleb(-int(contract["pricePrecision"]))
     direction=Decimal(1 if side=="LONG" else -1)
     stop=(price*(1-direction*SL)).quantize(tick)
-    take=(price*(1+direction*TP)).quantize(tick)
+    take=(price*(1+direction*target)).quantize(tick)
     if not (stop<price<take if side=="LONG" else take<price<stop):
         raise RuntimeError("Invalid protective triggers")
     return {"symbol":SYMBOL,"type":"MARKET","side":"BUY" if side=="LONG" else "SELL","positionSide":side if hedge else "BOTH",
@@ -121,6 +153,8 @@ def main():
         raise RuntimeError("PEPE API unavailable")
     log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=LEVERAGE,max_entries=args.max_trades)
     start_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
+    history=learning_history()
+    log("LEARN_READY",samples=len(history),method="bounded_adaptive_rules",account_equity_proxy=True)
     completed=0
     cooldown_until=0
     last=None
@@ -131,6 +165,11 @@ def main():
             last=stamp
             log("SIGNAL" if side else "WAIT",side=side,close=close,candle=stamp)
             if args.trade and side and time.time()>=cooldown_until:
+                allowed,strength,volatility,target,samples,losses=adaptive_plan(rows,stamp,side,history)
+                log("AI_DECISION",side=side,allowed=allowed,strength=strength,volatility=volatility,tp=str(target),samples=samples,losses=losses)
+                if not allowed:
+                    time.sleep(15)
+                    continue
                 positions,orders=account_state(c)
                 if positions or orders: raise RuntimeError("Account no longer flat")
                 quote=c.request("/openApi/swap/v2/quote/ticker",{"symbol":SYMBOL})
@@ -138,7 +177,10 @@ def main():
                 if abs(price/Decimal(str(close))-1)>Decimal("0.002"):
                     log("SKIP_PRICE_MOVED")
                 else:
-                    p=order_params(side,price,hedge,contract)
+                    p=order_params(side,price,hedge,contract,target)
+                    trade_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
+                    peak=Decimal("0")
+                    trough=Decimal("0")
                     log("ORDER_INTENT",side=side,client_id=p["clientOrderId"],qty=p["quantity"],stop=p["stopLoss"],take=p["takeProfit"])
                     # Never retry a write: if outcome ambiguous, inspect exchange manually.
                     result=c.request(ORDER,p,True,"POST")
@@ -162,13 +204,20 @@ def main():
                             completed+=1
                             current_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
                             change=current_equity-start_equity
+                            net=current_equity-trade_equity
+                            record=dict(version=1,leverage=LEVERAGE,side=side,net=str(net),peak=str(peak),trough=str(trough),strength=strength,volatility=volatility,tp=str(target),result="WIN" if net>0 else "LOSS" if net<0 else "FLAT")
+                            log("LEARN_RESULT",**record)
+                            history=(history+[record])[-100:]
                             log("DEMO_POSITION_CLOSED",completed=completed,remaining_orders=len(opened),account_equity_change=str(change))
                             if opened or completed>=args.max_trades or change<=Decimal("-10"):
                                 log("SESSION_STOP",reason="remaining_orders" if opened else "trade_limit" if completed>=args.max_trades else "equity_loss_limit")
                                 return
                             cooldown_until=time.time()+180
                             break
-                        log("OPEN_POSITION",pnl=[x.get("unrealizedProfit") for x in pos])
+                        pnl=sum((Decimal(str(x["unrealizedProfit"])) for x in pos),Decimal("0"))
+                        peak=max(peak,pnl)
+                        trough=min(trough,pnl)
+                        log("OPEN_POSITION",pnl=[x.get("unrealizedProfit") for x in pos],peak=str(peak),trough=str(trough))
         time.sleep(15)
 
 if __name__=="__main__":
