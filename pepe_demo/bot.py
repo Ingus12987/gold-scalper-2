@@ -1,4 +1,4 @@
-"""PEPE VST beta: at most one exchange demo entry per run, with attached SL/TP."""
+"""PEPE VST beta: sequential exchange demo entries, with attached SL/TP."""
 import argparse, getpass, hashlib, hmac, json, math, os, time, uuid
 from decimal import Decimal, ROUND_DOWN
 from pathlib import Path
@@ -105,7 +105,8 @@ def order_params(side, price, hedge, contract):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--trade",action="store_true",help="Allow one VST demo entry; no live orders")
+    parser.add_argument("--trade",action="store_true",help="Allow VST demo entries; no live orders")
+    parser.add_argument("--max-trades",type=int,choices=range(1,21),default=10)
     args=parser.parse_args()
     key=getpass.getpass("BingX API Key: ").strip()
     secret=getpass.getpass("BingX Secret Key: ").strip()
@@ -118,7 +119,10 @@ def main():
     contract=next(x for x in contracts if x["symbol"]==SYMBOL)
     if int(contract["status"])!=1 or str(contract["apiStateOpen"]).lower()!="true" or str(contract["apiStateClose"]).lower()!="true":
         raise RuntimeError("PEPE API unavailable")
-    log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=20,max_entries=1)
+    log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=20,max_entries=args.max_trades)
+    start_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
+    completed=0
+    cooldown_until=0
     last=None
     while True:
         rows=c.request("/openApi/swap/v3/quote/klines",{"symbol":SYMBOL,"interval":"1m","limit":80})
@@ -126,7 +130,7 @@ def main():
         if stamp!=last:
             last=stamp
             log("SIGNAL" if side else "WAIT",side=side,close=close,candle=stamp)
-            if args.trade and side:
+            if args.trade and side and time.time()>=cooldown_until:
                 positions,orders=account_state(c)
                 if positions or orders: raise RuntimeError("Account no longer flat")
                 quote=c.request("/openApi/swap/v2/quote/ticker",{"symbol":SYMBOL})
@@ -155,8 +159,15 @@ def main():
                         time.sleep(15)
                         pos,opened=account_state(c)
                         if not pos:
-                            log("DEMO_POSITION_CLOSED",remaining_orders=len(opened))
-                            return
+                            completed+=1
+                            current_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
+                            change=current_equity-start_equity
+                            log("DEMO_POSITION_CLOSED",completed=completed,remaining_orders=len(opened),account_equity_change=str(change))
+                            if opened or completed>=args.max_trades or change<=Decimal("-10"):
+                                log("SESSION_STOP",reason="remaining_orders" if opened else "trade_limit" if completed>=args.max_trades else "equity_loss_limit")
+                                return
+                            cooldown_until=time.time()+180
+                            break
                         log("OPEN_POSITION",pnl=[x.get("unrealizedProfit") for x in pos])
         time.sleep(15)
 
