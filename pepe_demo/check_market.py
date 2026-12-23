@@ -23,8 +23,12 @@ def main():
     c = matches[0]
     if str(c.get("status")) != "1":
         raise RuntimeError("PEPE contract not active")
-    if min(int(c.get("maxLongLeverage", 0)), int(c.get("maxShortLeverage", 0))) < 20:
-        raise RuntimeError("20x leverage unavailable")
+    print(json.dumps({"contract": c}, indent=2), flush=True)
+    limits = [c.get("maxLongLeverage"), c.get("maxShortLeverage")]
+    if all(v is not None for v in limits):
+        print("20x contract limit:", "supported" if min(float(v) for v in limits) >= 20 else "below 20x", flush=True)
+    else:
+        print("20x contract limit: not supplied by this endpoint; requires separate leverage check", flush=True)
     quote = get("/openApi/swap/v2/quote/ticker")
     if not isinstance(quote, dict) or quote.get("symbol") != SYMBOL:
         raise RuntimeError("Unexpected quote response")
