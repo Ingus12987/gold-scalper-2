@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from check_connection import HOST, SYMBOL, NoRedirect, query_balance
 
 MARGIN = Decimal("20")
-LEVERAGE = 20
+LEVERAGE = 10
 SL = Decimal("0.003")
 TP = Decimal("0.006")
 JOURNAL = Path.home() / "pepe_demo_journal.jsonl"
@@ -82,7 +82,7 @@ def startup(c):
     if margin.get("marginType")!="ISOLATED": raise RuntimeError("Set ISOLATED in BingX demo first")
     lev=c.request("/openApi/swap/v2/trade/leverage",{"symbol":SYMBOL},True)
     if any(int(lev.get(k,0))!=LEVERAGE for k in ("longLeverage","shortLeverage")):
-        raise RuntimeError("Set both leverages to 20x in BingX demo first")
+        raise RuntimeError("Set both leverages to 10x in BingX demo first")
     mode=c.request("/openApi/swap/v1/positionSide/dual",{},True).get("dualSidePosition")
     if mode not in (True,False,"true","false"): raise RuntimeError("Unknown position mode")
     return mode in (True,"true")
@@ -119,7 +119,7 @@ def main():
     contract=next(x for x in contracts if x["symbol"]==SYMBOL)
     if int(contract["status"])!=1 or str(contract["apiStateOpen"]).lower()!="true" or str(contract["apiStateClose"]).lower()!="true":
         raise RuntimeError("PEPE API unavailable")
-    log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=20,max_entries=args.max_trades)
+    log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=LEVERAGE,max_entries=args.max_trades)
     start_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
     completed=0
     cooldown_until=0
