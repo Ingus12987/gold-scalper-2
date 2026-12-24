@@ -1,0 +1,5 @@
+# 2026-12-24 07:33 Riga
+
+Paper only: NCCOGOLD2USD-USDT, 20 USDT margin, 20x, one position. Config confirms real orders disabled. Official general perpetual fee schedule: https://bingxservice.zendesk.com/hc/en-001/articles/11257219036175-Fee-Schedule (maker 0.02%, taker 0.05%; instrument-specific rate still needs verification). CFD and tokenized gold standard futures are distinct products; do not transfer their rates. At unchanged 400 USDT notional, round-trip taker fees 0.40 USDT before other costs.
+
+Fetched config.json and history.py. History downloader can save partial coverage; engine.py, backtest.py and test_backtest.py returned 404. Actual historical bid/ask, execution slippage and instrument funding settlements unavailable in this run. No verified strategy net result. Limit touch alone must not count as a fill; require executable quote and conservative queue assumptions or trade-through evidence. No real orders or private trading credentials used; XRP untouched. No qualifying notification.
