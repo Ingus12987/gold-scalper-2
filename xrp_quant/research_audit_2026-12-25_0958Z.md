@@ -1,0 +1,5 @@
+# TRAIN audit — 2026-12-25 09:58 UTC
+
+Reviewed existing runs 51743732831 (four successful TRAIN jobs) and 51743732805 (two successful checks). These are repeated screens, not new independent evidence. Logs explicitly mark funding ASSUMED_NOT_HISTORICAL; fee 0.0005, slippage 0.0002, spread 0.0001 per side, funding 0.0003 per 8h, stress multiplier 2. Observed zero passing candidates in inspected summary lines. Stop exits dominate losses in several family aggregates; these aggregates overlap configurations and are not portfolio P&L. No promotion or profit alert. No new training executed in this audit.
+
+Next implementation target: settled funding records from GET /openApi/swap/v2/quote/fundingRate, with fundingTime, fundingRate and markPrice; only charge settlements during position lifetime, signed by side; never use future settlements as entry features. API reference: https://github.com/BingX-API/api-ai-skills/blob/main/skills/swap-market/api-reference.md. Actual records not downloaded or integrated in this audit. VALIDATION/HOLDOUT untouched; no orders.
