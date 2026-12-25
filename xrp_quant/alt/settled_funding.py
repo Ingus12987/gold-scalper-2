@@ -1,5 +1,27 @@
 """DEMO research: signed settled funding, separate from entry features."""
+from bisect import bisect_right
 from math import isfinite
+
+PERIOD = 8 * 3_600_000
+
+class Settlements:
+    """Complete 8h schedule for this fixed XRP TRAIN window, used only in P&L."""
+    def __init__(self, rows, first, last):
+        rows = sorted(rows, key=lambda x: int(x["fundingTime"]))
+        times = [int(x["fundingTime"]) for x in rows]
+        if times != list(range((first // PERIOD + 1) * PERIOD, last + 1, PERIOD)):
+            raise ValueError("Incomplete, duplicate or unaligned XRP funding history")
+        settled_cost(rows, first, last, 1, 1.)
+        self.rows, self.times, self.first, self.last = rows, times, first, last
+
+    def cost(self, start, end, side, quantity, stress=False):
+        if not self.first <= start <= end <= self.last:
+            raise ValueError("Outside TRAIN funding coverage")
+        rows = self.rows[bisect_right(self.times, start):bisect_right(self.times, end)]
+        amounts = [settled_cost([row], start, end, side, quantity) for row in rows]
+        # Never increase funding income in the adverse scenario.
+        return float(sum(2 * max(0., n) if stress else n for n in amounts))
+
 
 def settled_cost(records, entry_ts, exit_ts, side, quantity):
     """USDT cost; entry boundary excluded, exit boundary included conservatively.

@@ -1,0 +1,129 @@
+{
+  "stage": "TRAIN only",
+  "strategy": "09_daily_range_break",
+  "tf": 5,
+  "config": {
+    "k_sl": 2.0,
+    "k_tp": 1.5,
+    "max_hold": 240,
+    "cooldown": 15
+  },
+  "candles": 316483,
+  "candidate_count": 1287,
+  "train_sha256": "d3c60cf093db282b1ced49e3e2fafd6b3e60dcd62cef833e359c4a9a26418356",
+  "utc": [
+    "2025-12-07 17:43:00+00:00",
+    "2026-07-15 12:25:00+00:00"
+  ],
+  "funding_records": 659,
+  "funding_sha256": "5c2f2372b0247b00db3db12023c98030bf4f428ee9da78d17637cfae1df74a51",
+  "cost_note": "Estimated fee 5 bp and half-spread + slippage 3 bp per side. Signed BingX funding on (entry,exit]; stress doubles debits and trading costs, removes credits.",
+  "risk_note": "Fixed 3 bp funding reserve for max 4h; stop gaps can exceed limits.",
+  "promotion": "disabled: TRAIN research only",
+  "normal_baseline": {
+    "trades": 20,
+    "win_rate": 0.6,
+    "wr_ci_low": 0.38657794231520604,
+    "net": -5.708024502488058,
+    "pf": 0.7781401319703988,
+    "max_dd": 0.07680703033501952,
+    "shadow_closed": 566,
+    "finite_predictions": 0,
+    "best_forecast_usdt": null,
+    "rejections": {
+      "risk": 546
+    },
+    "halted": false,
+    "exits": {
+      "sl": 8,
+      "tp": 12
+    },
+    "funding_cost_usdt": 0.006190545814223118,
+    "long_count": 4,
+    "long_net": 0.33737436363697215,
+    "short_count": 16,
+    "short_net": -6.045398866125046
+  },
+  "normal_ai": {
+    "trades": 0,
+    "win_rate": 0.0,
+    "wr_ci_low": 0.0,
+    "net": 0.0,
+    "pf": 0.0,
+    "max_dd": 0.0,
+    "shadow_closed": 566,
+    "finite_predictions": 402,
+    "best_forecast_usdt": -0.6484301464541461,
+    "rejections": {
+      "warmup": 164,
+      "forecast_below_1": 402
+    },
+    "halted": false,
+    "exits": {},
+    "funding_cost_usdt": 0,
+    "long_count": 0,
+    "long_net": 0,
+    "short_count": 0,
+    "short_net": 0,
+    "shadow_exit_diagnostic_only": {
+      "early_exits": 527,
+      "forecast_calls": 520,
+      "static_net_usdt": -388.2195028757703,
+      "dynamic_net_usdt": -343.7668323068949,
+      "difference_vs_static_usdt": 44.452670568875355
+    }
+  },
+  "stress_baseline": {
+    "trades": 4,
+    "win_rate": 0.5,
+    "wr_ci_low": 0.15003570882017145,
+    "net": -5.525060554603513,
+    "pf": 0.35885972052986176,
+    "max_dd": 0.06117475737778121,
+    "shadow_closed": 571,
+    "finite_predictions": 0,
+    "best_forecast_usdt": null,
+    "rejections": {
+      "risk": 567
+    },
+    "halted": false,
+    "exits": {
+      "sl": 2,
+      "tp": 2
+    },
+    "funding_cost_usdt": 0.07957399287427971,
+    "long_count": 2,
+    "long_net": -3.8452207946034886,
+    "short_count": 2,
+    "short_net": -1.6798397600000248
+  },
+  "stress_ai": {
+    "trades": 0,
+    "win_rate": 0.0,
+    "wr_ci_low": 0.0,
+    "net": 0.0,
+    "pf": 0.0,
+    "max_dd": 0.0,
+    "shadow_closed": 571,
+    "finite_predictions": 407,
+    "best_forecast_usdt": -1.3629666583549809,
+    "rejections": {
+      "warmup": 164,
+      "forecast_below_1": 407
+    },
+    "halted": false,
+    "exits": {},
+    "funding_cost_usdt": 0,
+    "long_count": 0,
+    "long_net": 0,
+    "short_count": 0,
+    "short_net": 0,
+    "shadow_exit_diagnostic_only": {
+      "early_exits": 529,
+      "forecast_calls": 583,
+      "static_net_usdt": -729.9413384372598,
+      "dynamic_net_usdt": -711.1647244686544,
+      "difference_vs_static_usdt": 18.776613968605364
+    }
+  }
+}

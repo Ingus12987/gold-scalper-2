@@ -3,7 +3,7 @@ on:
   push:
     paths:
       - '.github/workflows/xrp-train-parallel.yml'
-      - 'xrp_quant/**'
+      - 'xrp_quant/backtest.py'
   workflow_dispatch:
     inputs:
       source_run:
