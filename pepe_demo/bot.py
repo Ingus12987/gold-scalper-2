@@ -65,19 +65,45 @@ def signal(rows, now):
     return bars[-1][0],side,prices[-1]
 
 def learning_history():
-    if not JOURNAL.exists():
-        return []
-    records = []
-    with JOURNAL.open() as f:
-        for line in f:
-            try:
-                row = json.loads(line)
-                if row.get("event") == "LEARN_RESULT" and row.get("version") == 1 and row.get("leverage") == LEVERAGE:
-                    if all(math.isfinite(float(row[k])) for k in ("net", "peak", "strength")):
-                        records.append(row)
-            except (ValueError, KeyError, TypeError):
-                continue
-    return records[-100:]
+    """Only attributed VST outcomes. Older account-wide equity changes are not labels."""
+    records = {}
+    if JOURNAL.exists():
+        with JOURNAL.open() as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    if (isinstance(row, dict) and row.get("event") == "LEARN_RESULT" and
+                            row.get("version") == 2 and row.get("symbol") == SYMBOL and
+                            row.get("side") in ("LONG", "SHORT") and row.get("leverage") == LEVERAGE and
+                            all(math.isfinite(float(row[k])) for k in ("net", "peak", "strength", "volatility"))):
+                        records[str(row["position_id"])] = row
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return list(records.values())[-100:]
+
+
+def position_result(client, side, quantity, started, ended):
+    """Match the closed historical position, not a balance change or live one-way ID."""
+    history = client.request("/openApi/swap/v2/trade/positionHistory",
+                             dict(symbol=SYMBOL, startTime=started, endTime=ended,
+                                  pageIndex=0, pageSize=100), True)
+    if not isinstance(history,list) or len(history)>=100:
+        return None
+    matches = [r for r in history if r["symbol"]==SYMBOL and r["positionSide"]==side
+               and r["closeAllPositions"] is True and r["isolated"] is True
+               and int(r["leverage"])==LEVERAGE
+               and started <= int(r["openTime"]) <= int(r["updateTime"]) <= ended
+               and abs(Decimal(str(r["closePositionAmt"])))==Decimal(quantity)]
+    if len(matches) != 1 or not matches[0].get("positionId"):
+        return None
+    r = matches[0]
+    net = Decimal(str(r["netProfit"]))
+    if not net.is_finite():
+        return None
+    # Position aggregates can still be revised after closure. Keep their source.
+    return dict(position_id=str(r["positionId"]), net=str(net), source="positionHistory_snapshot",
+                symbol=SYMBOL, booked_at=int(r["updateTime"]))
+
 
 def adaptive_plan(rows, stamp, side, history):
     prices = [float(r["close"]) for r in sorted(rows, key=lambda r:int(r["time"])) if int(r["time"]) <= stamp][-35:]
@@ -154,7 +180,7 @@ def main():
     log("READY",mode="VST_DEMO" if args.trade else "SIGNALS_ONLY",symbol=SYMBOL,margin=20,leverage=LEVERAGE,max_entries=args.max_trades)
     start_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
     history=learning_history()
-    log("LEARN_READY",samples=len(history),method="bounded_adaptive_rules",account_equity_proxy=True)
+    log("LEARN_READY",samples=len(history),method="bounded_adaptive_rules",account_equity_proxy=False)
     completed=0
     cooldown_until=0
     last=None
@@ -178,7 +204,7 @@ def main():
                     log("SKIP_PRICE_MOVED")
                 else:
                     p=order_params(side,price,hedge,contract,target)
-                    trade_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
+                    started=int(time.time()*1000)
                     peak=Decimal("0")
                     trough=Decimal("0")
                     log("ORDER_INTENT",side=side,client_id=p["clientOrderId"],qty=p["quantity"],stop=p["stopLoss"],take=p["takeProfit"])
@@ -204,10 +230,18 @@ def main():
                             completed+=1
                             current_equity=Decimal(str(query_balance(key,secret)[0]["equity"]))
                             change=current_equity-start_equity
-                            net=current_equity-trade_equity
-                            record=dict(version=1,leverage=LEVERAGE,side=side,net=str(net),peak=str(peak),trough=str(trough),strength=strength,volatility=volatility,tp=str(target),result="WIN" if net>0 else "LOSS" if net<0 else "FLAT")
-                            log("LEARN_RESULT",**record)
-                            history=(history+[record])[-100:]
+                            snapshot=position_result(c,side,p["quantity"],started,int(time.time()*1000))
+                            if snapshot and not any(r["position_id"]==snapshot["position_id"] for r in history):
+                                net=Decimal(snapshot["net"])
+                                record=dict(version=2,leverage=LEVERAGE,side=side,peak=str(peak),trough=str(trough),
+                                            strength=strength,volatility=volatility,tp=str(target),**snapshot,
+                                            result="WIN" if net>0 else "LOSS" if net<0 else "FLAT")
+                                log("LEARN_RESULT",**record)
+                                history=(history+[record])[-100:]
+                            else:
+                                log("LEARN_SKIPPED",reason="missing_ambiguous_or_duplicate_position")
+                                log("SESSION_STOP",reason="unverified_result",completed=completed)
+                                return
                             log("DEMO_POSITION_CLOSED",completed=completed,remaining_orders=len(opened),account_equity_change=str(change))
                             if opened or completed>=args.max_trades or change<=Decimal("-10"):
                                 log("SESSION_STOP",reason="remaining_orders" if opened else "trade_limit" if completed>=args.max_trades else "equity_loss_limit")
